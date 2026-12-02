@@ -42,6 +42,7 @@ import { readDeviceInfo } from './device-info.ts'
 import { desktopUpdateReadyConfirmation, formatDesktopMessage, resolveDesktopLocale, resolveDesktopStartupLocale } from './locale.ts'
 import type { DesktopMessages } from './locale.ts'
 import { productName, yunsunBrandEnabled } from './yunsun-brand.ts'
+import { openYunsunCreatorWindow } from './yunsun-creator-window.ts'
 // [yunsun] P2：云隼构建关闭整包更新和强制更新策略。
 import { yunsunCoordinatorEnabled, yunsunMandatoryPolicyInput, yunsunUpdatesDisabled } from './yunsun-updates.ts'
 import { yunsunUpdatesDisabledArguments } from './yunsun-updates-argument.ts'
@@ -547,13 +548,23 @@ async function main(): Promise<void> {
   const backend = new DesktopBackendController((onFailure) => {
     const hostInspectPort = developmentHostInspectPort(development)
     const host = new DesktopHostProcess(resources.node, resources.dsh, activeProject,
-      hostInspectPort, { ...hostEnvironment, DSH_CLIENT_VERSION: desktopClientVersion() }, onFailure,
+      hostInspectPort, {
+        ...hostEnvironment,
+        DSH_CLIENT_VERSION: desktopClientVersion(),
+        DSH_YUNSUN_CREATOR_WINDOW: yunsunBrandEnabled() ? '1' : undefined,
+      }, onFailure,
       primaryRuntime,
       resources, (next) => { platformView.setSession(next) }, (record) => {
         operationJournal ??= new OperationJournal(join(app.getPath('userData'), 'plugin-operations'), {
           segmentBytes: 256 * 1024, recordBytes: 4096, queuedBytes: 64 * 1024,
         })
         operationJournal.enqueue(JSON.stringify(record))
+      }, (request) => {
+        const owner = mainWindow
+        if (!yunsunBrandEnabled() || !owner || owner.isDestroyed()) return
+        void openYunsunCreatorWindow(owner, request).catch(() => {
+          console.error('云隼智教技能创作窗口启动失败')
+        })
       })
     return {
       start: async () => {
