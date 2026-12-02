@@ -1,0 +1,65 @@
+import { randomUUID } from 'node:crypto'
+import { BrowserWindow, dialog, session } from 'electron'
+import { creatorRequestUsesAccount, isYunsunCreatorPath, type YunsunCreatorRequest } from './yunsun-creator-request.ts'
+
+/** Give the creator page the desktop account in an isolated, in-memory browser session. */
+export async function openYunsunCreatorWindow(owner: BrowserWindow, request: YunsunCreatorRequest): Promise<void> {
+  const { origin, path, token } = request
+  const browserSession = session.fromPartition(`yunsun-creator-${randomUUID()}`, { cache: false })
+  const isCreatorPage = (url: URL): boolean => url.origin === origin
+    && (url.pathname === '/creator' || isYunsunCreatorPath(url.pathname))
+
+  browserSession.setPermissionCheckHandler(() => false)
+  browserSession.setPermissionRequestHandler((_contents, _permission, respond) => { respond(false) })
+  browserSession.on('will-download', (event) => { event.preventDefault() })
+  browserSession.webRequest.onBeforeRequest((details, respond) => {
+    const url = new URL(details.url)
+    const allowed = url.origin === origin && !url.username && !url.password
+      && (details.resourceType !== 'mainFrame' || isCreatorPage(url))
+    respond({ cancel: !allowed })
+  })
+  browserSession.webRequest.onBeforeSendHeaders((details, respond) => {
+    const requestHeaders = Object.fromEntries(Object.entries(details.requestHeaders)
+      .filter(([name]) => name.toLowerCase() !== 'authorization'))
+    if (creatorRequestUsesAccount(new URL(details.url), origin, details.resourceType)) {
+      requestHeaders.Authorization = `Bearer ${token}`
+    }
+    respond({ requestHeaders })
+  })
+  browserSession.webRequest.onHeadersReceived((details, respond) => {
+    const responseHeaders = Object.fromEntries(Object.entries(details.responseHeaders ?? {})
+      .filter(([name]) => name.toLowerCase() !== 'set-auth-token'))
+    respond({ responseHeaders })
+  })
+
+  const window = new BrowserWindow({
+    parent: owner, width: 1080, height: 820, show: false, title: '技能创作',
+    webPreferences: {
+      session: browserSession, sandbox: true, contextIsolation: true,
+      nodeIntegration: false, webSecurity: true, devTools: false,
+    },
+  })
+  if (process.platform !== 'darwin') window.removeMenu()
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  window.once('closed', () => {
+    browserSession.webRequest.onBeforeRequest(null)
+    browserSession.webRequest.onBeforeSendHeaders(null)
+    browserSession.webRequest.onHeadersReceived(null)
+  })
+  // A failed navigation or a backend that has no creator bundle is reported in the client.
+  try {
+    let documentLoaded = false
+    window.webContents.on('did-navigate', (_event, _url, status) => { documentLoaded = status === 200 })
+    const address = new URL(path, origin)
+    address.searchParams.set('from', 'desktop')
+    await window.loadURL(address.href)
+    if (!documentLoaded) throw new Error('creator document unavailable')
+    if (!window.isDestroyed()) window.show()
+  } catch {
+    if (window.isDestroyed()) return
+    window.destroy()
+    if (!owner.isDestroyed()) await dialog.showMessageBox(owner, {
+      type: 'error', title: '技能创作', message: '无法打开技能创作页，请确认创作网页服务已启动后重试。',
+    })
+  }
+}
