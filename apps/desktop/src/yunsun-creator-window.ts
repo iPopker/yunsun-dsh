@@ -2,9 +2,15 @@ import { randomUUID } from 'node:crypto'
 import { BrowserWindow, dialog, session } from 'electron'
 import { creatorRequestUsesAccount, isYunsunCreatorPath, type YunsunCreatorRequest } from './yunsun-creator-request.ts'
 
-/** Give the creator page the desktop account in an isolated, in-memory browser session. */
+/**
+ * Open the creator in an isolated, in-memory browser session.
+ * @param owner Parent window for placement and native errors.
+ * @param request Validated Host message containing the origin, path and account token.
+ * @returns When the creator is shown or its load failure has been reported.
+ */
 export async function openYunsunCreatorWindow(owner: BrowserWindow, request: YunsunCreatorRequest): Promise<void> {
   const { origin, path, token } = request
+  const title = path.startsWith('/creator/scenes/') ? '应用场景创作' : '技能创作'
   const browserSession = session.fromPartition(`yunsun-creator-${randomUUID()}`, { cache: false })
   const isCreatorPage = (url: URL): boolean => url.origin === origin
     && (url.pathname === '/creator' || isYunsunCreatorPath(url.pathname))
@@ -21,7 +27,7 @@ export async function openYunsunCreatorWindow(owner: BrowserWindow, request: Yun
   browserSession.webRequest.onBeforeSendHeaders((details, respond) => {
     const requestHeaders = Object.fromEntries(Object.entries(details.requestHeaders)
       .filter(([name]) => name.toLowerCase() !== 'authorization'))
-    if (creatorRequestUsesAccount(new URL(details.url), origin, details.resourceType)) {
+    if (creatorRequestUsesAccount(new URL(details.url), origin, details.resourceType, details.method)) {
       requestHeaders.Authorization = `Bearer ${token}`
     }
     respond({ requestHeaders })
@@ -33,7 +39,7 @@ export async function openYunsunCreatorWindow(owner: BrowserWindow, request: Yun
   })
 
   const window = new BrowserWindow({
-    parent: owner, width: 1080, height: 820, show: false, title: '技能创作',
+    parent: owner, width: 1080, height: 820, show: false, title,
     webPreferences: {
       session: browserSession, sandbox: true, contextIsolation: true,
       nodeIntegration: false, webSecurity: true, devTools: false,
@@ -59,7 +65,7 @@ export async function openYunsunCreatorWindow(owner: BrowserWindow, request: Yun
     if (window.isDestroyed()) return
     window.destroy()
     if (!owner.isDestroyed()) await dialog.showMessageBox(owner, {
-      type: 'error', title: '技能创作', message: '无法打开技能创作页，请确认创作网页服务已启动后重试。',
+      type: 'error', title, message: `无法打开${title}页，请确认创作网页服务已启动后重试。`,
     })
   }
 }
