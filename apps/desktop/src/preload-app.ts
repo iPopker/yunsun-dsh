@@ -12,6 +12,7 @@ import { syncWindowsAppearance } from './preload-windows.ts'
 import { installMandatoryUpdateOverlay } from './preload-mandatory-overlay.ts'
 import { createDesktopBrowserBridge } from './preload-browser.ts'
 import { yunsunUpdatesBridgeExposed } from './yunsun-updates-argument.ts'
+import { MARKET_APP_NATIVE_ACTION, type MarketAppNativeAction } from './yunsun-creator-request.ts'
 import type { FileDragHandle } from '@deepseek-ai/dsh-util-file-drag'
 
 // [yunsun] P2：云隼构建不暴露 updates；上游类型 DshDesktopProductApi 保持不变。
@@ -116,7 +117,16 @@ if (location.protocol === `${SCHEME}:` && location.hostname === 'app') {
     pathFor: (file: File) => webUtils.getPathForFile(file),
   })
   // [yunsun] P1：品牌标记，渲染进程据此换首页文案（ui-conversation EmptyHero）。
-  if (process.env.DSH_PRODUCT_BRAND === 'yunsun') contextBridge.exposeInMainWorld('__DSH_PRODUCT_BRAND__', 'yunsun')
+  if (process.env.DSH_PRODUCT_BRAND === 'yunsun') {
+    contextBridge.exposeInMainWorld('__DSH_PRODUCT_BRAND__', 'yunsun')
+    if (process.isMainFrame) contextBridge.exposeInMainWorld('yunsunMarketDesktop', {
+      onAction: (callback: (action: MarketAppNativeAction) => void) => {
+        const handle = (_event: Electron.IpcRendererEvent, action: MarketAppNativeAction) => callback(action)
+        ipcRenderer.on(MARKET_APP_NATIVE_ACTION, handle)
+        return () => ipcRenderer.removeListener(MARKET_APP_NATIVE_ACTION, handle)
+      },
+    })
+  }
   contextBridge.exposeInMainWorld('dshDesktopBoot', {
     ready: () => ipcRenderer.invoke(DESKTOP_IPC.boot) as Promise<unknown>,
     failed: (message: string) => ipcRenderer.invoke(DESKTOP_IPC.bootFailed, message) as Promise<void>,

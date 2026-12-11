@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { BrowserWindow, dialog, session } from 'electron'
-import { creatorRequestUsesAccount, isYunsunCreatorPath, type YunsunCreatorRequest } from './yunsun-creator-request.ts'
+import { creatorRequestUsesAccount, creatorWindowPaths, isYunsunCreatorPath, MARKET_APP_NATIVE_ACTION, parseMarketAppNativeAction, type YunsunCreatorRequest } from './yunsun-creator-request.ts'
+
+/** frame.url 在首次导航提交前可能为空或不可解析：解析不出绝对地址时按「不是已提交的创作页」处理。 */
+function pageUrlOf(value: string | undefined): URL | undefined {
+  if (typeof value !== 'string' || !URL.canParse(value)) return undefined
+  return new URL(value)
+}
 
 /**
  * Open the creator in an isolated, in-memory browser session.
@@ -10,7 +16,8 @@ import { creatorRequestUsesAccount, isYunsunCreatorPath, type YunsunCreatorReque
  */
 export async function openYunsunCreatorWindow(owner: BrowserWindow, request: YunsunCreatorRequest): Promise<void> {
   const { origin, path, token } = request
-  const title = path.startsWith('/creator/scenes/') ? '应用场景创作' : '技能创作'
+  const title = path.startsWith('/market-app') ? '教育工具市场'
+    : path.startsWith('/creator/scenes/') ? '应用场景创作' : '技能创作'
   const browserSession = session.fromPartition(`yunsun-creator-${randomUUID()}`, { cache: false })
   const isCreatorPage = (url: URL): boolean => url.origin === origin
     && (url.pathname === '/creator' || isYunsunCreatorPath(url.pathname))
@@ -24,10 +31,16 @@ export async function openYunsunCreatorWindow(owner: BrowserWindow, request: Yun
       && (details.resourceType !== 'mainFrame' || isCreatorPage(url))
     respond({ cancel: !allowed })
   })
+  // 钩子里抛错会让这次请求永远等不到响应（创作窗口于是白屏卡住），所以这里只做判定、不抛。
   browserSession.webRequest.onBeforeSendHeaders((details, respond) => {
     const requestHeaders = Object.fromEntries(Object.entries(details.requestHeaders)
       .filter(([name]) => name.toLowerCase() !== 'authorization'))
-    if (creatorRequestUsesAccount(new URL(details.url), origin, details.resourceType, details.method)) {
+    const url = new URL(details.url)
+    const frame = details.frame
+    const framePage = pageUrlOf(frame?.url)
+    const authenticatedMainFrame = frame?.parent === null && framePage !== undefined
+      && isCreatorPage(framePage) && details.initiatorOrigin === origin
+    if (authenticatedMainFrame && creatorRequestUsesAccount(url, origin, details.resourceType, details.method)) {
       requestHeaders.Authorization = `Bearer ${token}`
     }
     respond({ requestHeaders })
@@ -47,6 +60,17 @@ export async function openYunsunCreatorWindow(owner: BrowserWindow, request: Yun
   })
   if (process.platform !== 'darwin') window.removeMenu()
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  window.webContents.on('will-navigate', (event, destination) => {
+    if (!destination.startsWith('yunsun-market:')) return
+    event.preventDefault()
+    const source = new URL(window.webContents.getURL())
+    if (source.origin !== origin || !source.pathname.startsWith('/market-app/')) return
+    const action = parseMarketAppNativeAction(destination)
+    if (action && !owner.isDestroyed()) {
+      owner.webContents.send(MARKET_APP_NATIVE_ACTION, action)
+      owner.focus()
+    }
+  })
   window.once('closed', () => {
     browserSession.webRequest.onBeforeRequest(null)
     browserSession.webRequest.onBeforeSendHeaders(null)
@@ -55,10 +79,21 @@ export async function openYunsunCreatorWindow(owner: BrowserWindow, request: Yun
   // A failed navigation or a backend that has no creator bundle is reported in the client.
   try {
     let documentLoaded = false
-    window.webContents.on('did-navigate', (_event, _url, status) => { documentLoaded = status === 200 })
-    const address = new URL(path, origin)
-    address.searchParams.set('from', 'desktop')
-    await window.loadURL(address.href)
+    window.webContents.on('did-navigate', (_event, _url, status) => {
+      documentLoaded = status === 200
+    })
+    const paths = creatorWindowPaths(path)
+    for (const [index, candidate] of paths.entries()) {
+      documentLoaded = false
+      const address = new URL(candidate, origin)
+      address.searchParams.set('from', 'desktop')
+      try {
+        await window.loadURL(address.href)
+      } catch (error) {
+        if (index === paths.length - 1 || window.isDestroyed()) throw error
+      }
+      if (documentLoaded) break
+    }
     if (!documentLoaded) throw new Error('creator document unavailable')
     if (!window.isDestroyed()) window.show()
   } catch {
