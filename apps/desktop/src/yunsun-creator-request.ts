@@ -5,29 +5,20 @@ export interface YunsunCreatorRequest {
 }
 
 const UUID = '[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}'
-const SCENE_PATH = new RegExp(`^/creator/scenes/(?:${UUID}/(?:skills(?:/${UUID})?|workbenches(?:/(?:${UUID}|new))?|individual-skills(?:/(?:new|us_[a-z0-9]{12}))?))?$`, 'u')
+// 创作中心（ADR 0048）：技能、工作台、技能组三类项目；页面地址不带查询串。
+const PROJECT_PATH = new RegExp(`^/creator/(?:workbenches|skill-groups)/(?:new|${UUID})?$`, 'u')
 const SKILL_PATH = /^\/creator\/(?:skills\/[A-Za-z0-9_-]{1,128})?$/u
-// 应用场景首页的分区查询串用于区分创作入口。
-const SCENES_HOME = '/creator/scenes/'
-const SECTION_QUERY = /^\?section=(?:workbenches|skills|individual-skills)$/u
-const SCENES_API = '/api/me/authoring-scenes'
-const SCENE_DETAIL = new RegExp(`^${SCENES_API}/${UUID}$`, 'u')
-const SCENE_ORDER = new RegExp(`^${SCENES_API}/${UUID}/order/(?:workbenches|skills)$`, 'u')
-const SCENE_REF = new RegExp(`^${SCENES_API}/${UUID}/refs/(?:workbenches/${UUID}|skills/us_[a-z0-9]{12})$`, 'u')
-const SCENE_GROUPS = new RegExp(`^${SCENES_API}/${UUID}/skill-groups$`, 'u')
-const SCENE_GROUP_INITIAL_MEMBERS = new RegExp(`^${SCENES_API}/${UUID}/skill-groups/initial-members$`, 'u')
-const SCENE_GROUP_DETAIL = new RegExp(`^${SCENES_API}/${UUID}/skill-groups/${UUID}$`, 'u')
-const SCENE_GROUP_CONVERT = new RegExp(`^${SCENES_API}/${UUID}/skill-groups/${UUID}/convert-preview$`, 'u')
-const SCENE_GROUP_SUGGEST = new RegExp(`^${SCENES_API}/${UUID}/skill-groups/${UUID}/suggest$`, 'u')
-const SCENE_GROUP_TEST_RUNS = new RegExp(`^${SCENES_API}/${UUID}/skill-groups/${UUID}/test-runs$`, 'u')
-const SCENE_GROUP_TEST_RUN = new RegExp(`^${SCENES_API}/${UUID}/skill-groups/${UUID}/test-runs/${UUID}$`, 'u')
-const SCENE_GROUP_TEST_RUN_ACTIONS = new RegExp(`^${SCENES_API}/${UUID}/skill-groups/${UUID}/test-runs/${UUID}/actions$`, 'u')
+const SKILL_GROUPS_API = '/api/me/skill-groups'
+const SKILL_GROUP_DETAIL = new RegExp(`^${SKILL_GROUPS_API}/${UUID}$`, 'u')
+const SKILL_GROUP_SUGGEST = new RegExp(`^${SKILL_GROUPS_API}/${UUID}/suggest$`, 'u')
 const SUBMISSIONS_API = '/api/me/tool-market/submissions'
 // 送审控件要读取当前账号所属团队和审核状态，只读同源 GET，不带任何团队写操作。
 const TEAM_ME_API = '/api/teams/me'
 const WORKBENCH_API = '/api/workbenches'
 const WORKBENCH_DETAIL = new RegExp(`^${WORKBENCH_API}/${UUID}$`, 'u')
 const WORKBENCH_AUTHORING = new RegExp(`^${WORKBENCH_API}/${UUID}/authoring(?:/page)?$`, 'u')
+// 工作台私有技能组列表（只读）：唯一允许带查询串的技能组请求，单参数、严格 UUID。
+const WORKBENCH_GROUPS_QUERY = new RegExp(`^\\?workbenchId=${UUID}$`, 'u')
 const WORKBENCH_SUBMIT = new RegExp(`^${WORKBENCH_API}/${UUID}/(?:list|submit-revision)$`, 'u')
 export const MARKET_APP_ACTION_PATH = '/api/market-app/v1/action'
 const MARKET_APP_PAGE = /^\/market-app(?:\/[A-Za-z0-9_-]+)*\/?$/u
@@ -36,7 +27,7 @@ const MARKET_SKILL_ID = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$/u
 export const MARKET_APP_NATIVE_ACTION = 'yunsun-market:native-action'
 
 export type MarketAppNativeAction = {
-  kind: 'openWorkbench' | 'attachSkill'
+  kind: 'openWorkbench' | 'attachSkill' | 'trialGroup'
   id: string
   version?: number
 }
@@ -47,9 +38,12 @@ export function parseMarketAppNativeAction(value: string): MarketAppNativeAction
   if (url.protocol !== 'yunsun-market:' || url.username || url.password || url.port || url.hash) return undefined
   const id = url.pathname.slice(1)
   const kind = url.hostname === 'open-workbench' && MARKET_WORKBENCH_ID.test(id) ? 'openWorkbench'
-    : url.hostname === 'attach-skill' && MARKET_SKILL_ID.test(id) ? 'attachSkill' : undefined
+    : url.hostname === 'attach-skill' && MARKET_SKILL_ID.test(id) ? 'attachSkill'
+      : url.hostname === 'trial-group' && MARKET_WORKBENCH_ID.test(id) ? 'trialGroup' : undefined
   if (!kind) return undefined
   if (!url.search) return { kind, id }
+  // 草稿技能组没有发布版本，试跑动作不接受 version。
+  if (kind === 'trialGroup') return undefined
   if (!/^\?version=[1-9][0-9]*$/u.test(url.search)) return undefined
   const version = Number(url.searchParams.get('version'))
   return Number.isSafeInteger(version) ? { kind, id, version } : undefined
@@ -60,20 +54,22 @@ const SKILL_DRAFT = /^\/api\/me\/skills\/us_[a-z0-9]{12}\/draft$/u
 const SKILL_PUBLISH = /^\/api\/me\/skills\/us_[a-z0-9]{12}\/(?:publish|publish-revision|submit|list|withdraw-listing)$/u
 
 /**
- * @param path Private Host path, optionally carrying the scene home partition query.
- * @returns Whether the path addresses a Skill or scene creator page.
+ * @param path Private Host path; creator pages never carry a query string.
+ * @returns Whether the path addresses a Skill, workbench or skill-group creator page.
  */
 export function isYunsunCreatorPath(path: string): boolean {
-  if (path.trim() !== path) return false
-  const index = path.indexOf('?')
-  const pathname = index === -1 ? path : path.slice(0, index)
-  const search = index === -1 ? '' : path.slice(index)
-  if (MARKET_APP_PAGE.test(pathname)) {
-    return search === '' || (pathname === '/market-app/creator/scenes/' && SECTION_QUERY.test(search))
-  }
-  // 只有应用场景首页可带分区查询。
-  if (search !== '') return pathname === SCENES_HOME && SECTION_QUERY.test(search)
-  return SKILL_PATH.test(pathname) || SCENE_PATH.test(pathname)
+  if (path.trim() !== path || path.includes('?')) return false
+  return MARKET_APP_PAGE.test(path) || SKILL_PATH.test(path) || PROJECT_PATH.test(path)
+}
+
+/**
+ * @param source Page that triggered a `yunsun-market:` navigation.
+ * @param origin Origin selected by the desktop account.
+ * @returns Whether native actions from this page may be forwarded to the owner window.
+ */
+export function marketNativeActionSourceAllowed(source: URL, origin: string): boolean {
+  if (source.origin !== origin) return false
+  return source.pathname.startsWith('/market-app/') || isYunsunCreatorPath(source.pathname)
 }
 
 /**
@@ -91,7 +87,8 @@ export function parseYunsunCreatorRequest(message: object): YunsunCreatorRequest
 }
 
 export function creatorWindowPaths(path: string): string[] {
-  return path.startsWith('/creator/scenes/') ? [`/market-app${path}`, path] : [path]
+  return path.startsWith('/creator/workbenches/') || path.startsWith('/creator/skill-groups/')
+    ? [`/market-app${path}`, path] : [path]
 }
 
 /**
@@ -108,26 +105,19 @@ export function creatorRequestUsesAccount(url: URL, origin: string, resourceType
   if (pathname === WORKBENCH_API) {
     return (method === 'GET' && search === '?scope=mine') || (method === 'POST' && search === '')
   }
+  if (pathname === SKILL_GROUPS_API && method === 'GET' && WORKBENCH_GROUPS_QUERY.test(search)) return true
   if (search !== '') return false
-  if (pathname === SCENES_API || pathname === SKILL_API || pathname === SUBMISSIONS_API || SCENE_GROUPS.test(pathname)) {
+  if (pathname === SKILL_GROUPS_API || pathname === SKILL_API || pathname === SUBMISSIONS_API) {
     return method === 'GET' || method === 'POST'
   }
-  if (SCENE_DETAIL.test(pathname)) return method === 'GET' || method === 'PATCH' || method === 'DELETE'
-  if (SCENE_REF.test(pathname)) return method === 'PUT' || method === 'DELETE'
-  if (SCENE_ORDER.test(pathname) || SKILL_DRAFT.test(pathname) || WORKBENCH_DETAIL.test(pathname)) return method === 'PUT'
-  // 四页签编辑页要读取单组详情和旧组转换预览，并回写保存（任务 2）。
-  if (SCENE_GROUP_DETAIL.test(pathname)) return method === 'GET' || method === 'PUT'
-  if (SCENE_GROUP_CONVERT.test(pathname)) return method === 'GET'
-  // 作者试跑（任务 5）：列表/启动、打开恢复、确认动作；其它方法与路径一律不附加桌面账号。
-  if (SCENE_GROUP_TEST_RUNS.test(pathname)) return method === 'GET' || method === 'POST'
-  if (SCENE_GROUP_TEST_RUN.test(pathname)) return method === 'GET'
-  if (SCENE_GROUP_TEST_RUN_ACTIONS.test(pathname)) return method === 'POST'
+  if (SKILL_GROUP_DETAIL.test(pathname)) return method === 'GET' || method === 'PATCH' || method === 'DELETE'
+  if (SKILL_DRAFT.test(pathname) || WORKBENCH_DETAIL.test(pathname)) return method === 'PUT'
   if (method === 'GET') {
     return pathname === '/api/auth/get-session' || pathname === `${SKILL_API}/authoring-models` || SKILL_DETAIL.test(pathname)
       || pathname === '/api/agents' || pathname === '/api/skills' || pathname === TEAM_ME_API
-      || WORKBENCH_AUTHORING.test(pathname) || SCENE_GROUP_INITIAL_MEMBERS.test(pathname)
+      || WORKBENCH_AUTHORING.test(pathname)
   }
   return method === 'POST' && (pathname === `${SKILL_API}/authoring-test`
     || pathname === `${SKILL_API}/authoring-assist` || SKILL_PUBLISH.test(pathname) || WORKBENCH_SUBMIT.test(pathname)
-    || SCENE_GROUP_SUGGEST.test(pathname))
+    || SKILL_GROUP_SUGGEST.test(pathname))
 }

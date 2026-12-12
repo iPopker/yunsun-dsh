@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { creatorRequestUsesAccount, creatorWindowPaths, parseMarketAppNativeAction, parseYunsunCreatorRequest } from '../src/yunsun-creator-request.ts'
+import { creatorRequestUsesAccount, creatorWindowPaths, marketNativeActionSourceAllowed, parseMarketAppNativeAction, parseYunsunCreatorRequest } from '../src/yunsun-creator-request.ts'
 
 const origin = 'https://edu.example.test'
 const request = { origin, path: '/creator/', token: 'fixture-session.signature' }
-const sceneId = 'fb2d3449-df46-48c1-94d1-326abc9472f3'
-const scenePage = `/creator/scenes/${sceneId}`
-const sceneApi = `/api/me/authoring-scenes/${sceneId}`
+const id = 'fb2d3449-df46-48c1-94d1-326abc9472f3'
+const groupApi = `/api/me/skill-groups/${id}`
 
 describe('Yunsun creator window', () => {
   it('only accepts creator pages and a canonical HTTP origin from the desktop host', () => {
@@ -28,23 +27,33 @@ describe('Yunsun creator window', () => {
     expect(creatorRequestUsesAccount(new URL(endpoint, origin), origin, 'mainFrame', 'POST')).toBe(false)
   })
 
-  it('prefers the independently released scene creator and keeps the old path as fallback', () => {
-    expect(creatorWindowPaths('/creator/scenes/?section=workbenches')).toEqual([
-      '/market-app/creator/scenes/?section=workbenches', '/creator/scenes/?section=workbenches',
+  it('prefers the independently released project creator pages and keeps the plain path as fallback', () => {
+    expect(creatorWindowPaths('/creator/workbenches/new')).toEqual([
+      '/market-app/creator/workbenches/new', '/creator/workbenches/new',
+    ])
+    expect(creatorWindowPaths(`/creator/skill-groups/${id}`)).toEqual([
+      `/market-app/creator/skill-groups/${id}`, `/creator/skill-groups/${id}`,
     ])
     expect(creatorWindowPaths('/creator/')).toEqual(['/creator/'])
+    expect(creatorWindowPaths('/creator/skills/us_aaaaaaaaaaaa')).toEqual(['/creator/skills/us_aaaaaaaaaaaa'])
   })
 
-  it('only accepts typed workbench and skill actions from the market page', () => {
-    expect(parseMarketAppNativeAction(`yunsun-market://open-workbench/${sceneId}`)).toEqual({
-      kind: 'openWorkbench', id: sceneId,
+  it('only accepts typed workbench, skill and group-trial actions from the market page', () => {
+    expect(parseMarketAppNativeAction(`yunsun-market://open-workbench/${id}`)).toEqual({
+      kind: 'openWorkbench', id: id,
     })
     expect(parseMarketAppNativeAction('yunsun-market://attach-skill/us_aaaaaaaaaaaa?version=2')).toEqual({
       kind: 'attachSkill', id: 'us_aaaaaaaaaaaa', version: 2,
     })
+    expect(parseMarketAppNativeAction(`yunsun-market://trial-group/${id}`)).toEqual({
+      kind: 'trialGroup', id,
+    })
+    expect(parseMarketAppNativeAction('yunsun-market://trial-group/not-a-uuid')).toBeUndefined()
+    expect(parseMarketAppNativeAction(`yunsun-market://trial-group/${id}?version=1`)).toBeUndefined()
+    expect(parseMarketAppNativeAction(`yunsun-market://trial-group/${id}#x`)).toBeUndefined()
     expect(parseMarketAppNativeAction('yunsun-market://exec/something')).toBeUndefined()
-    expect(parseMarketAppNativeAction(`yunsun-market://open-workbench/${sceneId}?version=0`)).toBeUndefined()
-    expect(parseMarketAppNativeAction(`yunsun-market://open-workbench/${sceneId}?version=2&source=local`)).toBeUndefined()
+    expect(parseMarketAppNativeAction(`yunsun-market://open-workbench/${id}?version=0`)).toBeUndefined()
+    expect(parseMarketAppNativeAction(`yunsun-market://open-workbench/${id}?version=2&source=local`)).toBeUndefined()
   })
 
   it('only uses the desktop account on the same-origin session check and skill APIs', () => {
@@ -67,64 +76,72 @@ describe('Yunsun creator window', () => {
     expect(creatorRequestUsesAccount(new URL('/api/me/skills', origin), origin, 'mainFrame', 'GET')).toBe(false)
   })
 
-  it('accepts scene home, partitions and workbench editors', () => {
-    for (const path of ['/creator/scenes/', `${scenePage}/workbenches`, `${scenePage}/skills`, `${scenePage}/workbenches/new`,
-      `${scenePage}/individual-skills/new`, `${scenePage}/individual-skills/us_aaaaaaaaaaaa`]) {
+  it('accepts the project creator pages and nothing else under /creator', () => {
+    for (const path of ['/creator/', '/creator/skills/us_aaaaaaaaaaaa', '/creator/workbenches/', '/creator/workbenches/new',
+      `/creator/workbenches/${id}`, '/creator/skill-groups/', '/creator/skill-groups/new', `/creator/skill-groups/${id}`,
+      '/market-app/creator/workbenches/new', `/market-app/creator/skill-groups/${id}`]) {
       expect(parseYunsunCreatorRequest({ ...request, path })).toBeDefined()
     }
-    for (const path of ['https://other.test/creator/scenes/', '/creator/scenes/abc/skills',
-      `${scenePage}/skills/x`, `${scenePage}/workbenches/../skills`, `${scenePage}/skills?from=desktop`]) {
+    for (const path of ['https://other.test/creator/workbenches/new', '/creator/scenes/', `/creator/scenes/${id}/skills`,
+      '/creator/workbenches/abc', `/creator/skill-groups/${id}/extra`, `/creator/workbenches/${id}/../skill-groups/new`,
+      '/creator/skill-groups/%2e%2e/']) {
       expect(parseYunsunCreatorRequest({ ...request, path })).toBeUndefined()
     }
   })
 
-  it('accepts the scene home partition query and nothing else', () => {
-    for (const path of ['/creator/scenes/?section=workbenches', '/creator/scenes/?section=skills']) {
-      expect(parseYunsunCreatorRequest({ ...request, path })).toEqual({ ...request, path })
-    }
-    for (const path of [
-      '/creator/scenes/?section=unknown',
-      '/creator/scenes/?section=skills&from=desktop',
-      '/creator/scenes/?from=desktop',
-      `${scenePage}/skills?section=skills`,
-      '/creator/?section=workbenches',
-    ]) {
+  it('accepts no query string on any creator page', () => {
+    for (const path of ['/creator/?section=workbenches', '/creator/workbenches/new?section=skills',
+      `/creator/skill-groups/${id}?from=desktop`, '/creator/scenes/?section=skills',
+      '/market-app/creator/skill-groups/new?section=skills']) {
       expect(parseYunsunCreatorRequest({ ...request, path })).toBeUndefined()
     }
   })
 
-  it('uses the account only for same-origin scene APIs and the author workbench list', () => {
+  it('uses the account for the skill-group APIs and the author workbench list', () => {
     const usesAccount = (method: string, path: string) =>
       creatorRequestUsesAccount(new URL(path, origin), origin, 'xhr', method)
     const allowed = [
-      ['GET', '/api/me/authoring-scenes'], ['POST', '/api/me/authoring-scenes'],
-      ['GET', sceneApi], ['PATCH', sceneApi], ['DELETE', sceneApi],
-      ['PUT', `${sceneApi}/refs/skills/us_aaaaaaaaaaaa`],
-      ['DELETE', `${sceneApi}/refs/skills/us_aaaaaaaaaaaa`],
-      ['PUT', `${sceneApi}/order/workbenches`], ['GET', '/api/workbenches?scope=mine'],
+      ['GET', '/api/me/skill-groups'], ['POST', '/api/me/skill-groups'],
+      ['GET', groupApi], ['PATCH', groupApi], ['DELETE', groupApi], ['POST', `${groupApi}/suggest`],
+      ['GET', `/api/me/skill-groups?workbenchId=${id}`], ['GET', '/api/workbenches?scope=mine'],
     ] as const
-    for (const [method, path] of allowed) expect(usesAccount(method, path)).toBe(true)
+    for (const [method, path] of allowed) {
+      expect(usesAccount(method, path)).toBe(true)
+      expect(creatorRequestUsesAccount(new URL(path, 'https://other.test'), origin, 'xhr', method)).toBe(false)
+      expect(creatorRequestUsesAccount(new URL(path, origin), origin, 'script', method)).toBe(false)
+      if (!path.includes('?')) {
+        expect(creatorRequestUsesAccount(new URL(`${path}?extra=1`, origin), origin, 'xhr', method)).toBe(false)
+      }
+    }
     const denied = [
-      ['GET', 'https://other.test/api/me/authoring-scenes'], ['POST', sceneApi],
-      ['PUT', `${sceneApi}/refs/workbenches/not-a-uuid`], ['GET', `${sceneApi}/order/skills`],
-      ['GET', `${sceneApi}/unrelated`], ['POST', '/api/workbenches?scope=mine'],
-      ['GET', '/api/workbenches?scope=market'], ['GET', '/api/workbenches?scope=mine&scope=market'],
-      ['GET', '/api/workbenches'], ['GET', '/api/workbenches/capabilities'],
-      ['GET', '/api/me/audit'],
+      ['PUT', '/api/me/skill-groups'], ['DELETE', '/api/me/skill-groups'], ['PUT', groupApi],
+      ['GET', `${groupApi}/suggest`], ['PUT', `${groupApi}/suggest`], ['GET', `${groupApi}/unrelated`],
+      ['GET', '/api/me/skill-groups/not-a-uuid'], ['DELETE', `${groupApi}/suggest`],
+      ['GET', `/api/workbenches/${id}/skill-groups`],
+      ['POST', `/api/me/skill-groups?workbenchId=${id}`], ['DELETE', `/api/me/skill-groups?workbenchId=${id}`],
+      ['GET', '/api/me/skill-groups?workbenchId=not-a-uuid'], ['GET', '/api/me/skill-groups?workbenchId='],
+      ['GET', `/api/me/skill-groups?workbenchId=${id}&x=1`], ['GET', `/api/me/skill-groups?x=1&workbenchId=${id}`],
+      ['GET', `/api/me/skill-groups?workbenchId=${id}&workbenchId=${id}`], ['GET', '/api/me/skill-groups?x=1'],
+      ['GET', `${groupApi}?workbenchId=${id}`],
+      // 场景和运行接口已随 ADR 0048 删除，不再附带桌面账号。
+      ['GET', '/api/me/authoring-scenes'], ['POST', '/api/me/authoring-scenes'],
+      ['GET', `/api/me/authoring-scenes/${id}`], ['GET', `/api/me/authoring-scenes/${id}/skill-groups`],
+      ['POST', `/api/me/authoring-scenes/${id}/skill-groups/${id}/test-runs`],
+      ['POST', '/api/tool-market/group-runs'],
+      ['POST', '/api/workbenches?scope=mine'], ['GET', '/api/workbenches?scope=market'],
+      ['GET', '/api/workbenches'], ['GET', '/api/workbenches/capabilities'], ['GET', '/api/me/audit'],
     ] as const
     for (const [method, path] of denied) expect(usesAccount(method, path)).toBe(false)
   })
 
   it('limits authoring credentials to the editor and author submission endpoints', () => {
-    const workbench = `/api/workbenches/${sceneId}`
-    const groups = `${sceneApi}/skill-groups`
+    const workbench = `/api/workbenches/${id}`
     const submissions = '/api/me/tool-market/submissions'
     const allowed = [
       ['GET', '/api/agents'], ['GET', '/api/skills'], ['POST', '/api/workbenches'],
       ['GET', `${workbench}/authoring`], ['PUT', workbench],
       ['POST', `${workbench}/list`], ['POST', `${workbench}/submit-revision`],
-      ['GET', groups], ['POST', groups], ['GET', `${groups}/initial-members`],
-      ['PUT', `${groups}/${sceneId}`], ['GET', submissions], ['POST', submissions],
+      ['GET', submissions], ['POST', submissions],
     ] as const
     for (const [method, path] of allowed) {
       expect(creatorRequestUsesAccount(new URL(path, origin), origin, 'xhr', method)).toBe(true)
@@ -135,40 +152,12 @@ describe('Yunsun creator window', () => {
     const denied = [
       ['PUT', '/api/agents'], ['GET', '/api/skills/catalog'], ['DELETE', workbench],
       ['GET', workbench], ['POST', `${workbench}/install`], ['POST', `${workbench}/review`],
-      ['GET', '/api/workbenches/not-a-uuid/authoring'], ['POST', `${groups}/initial-members`],
-      ['PUT', `${groups}/not-a-uuid`], ['DELETE', submissions], ['GET', '/api/tool-market/reviews'],
-      ['POST', '/api/me/tool-market/publications/publish'],
+      ['GET', '/api/workbenches/not-a-uuid/authoring'], ['DELETE', submissions],
+      ['GET', '/api/tool-market/reviews'], ['POST', '/api/me/tool-market/publications/publish'],
     ] as const
     for (const [method, path] of denied) {
       expect(creatorRequestUsesAccount(new URL(path, origin), origin, 'xhr', method)).toBe(false)
     }
-  })
-
-  it('allows the four-tab skill group editor deep link and only its read/write APIs (task 2)', () => {
-    const groupPath = `${scenePage}/skills/${sceneId}`
-    expect(parseYunsunCreatorRequest({ ...request, path: groupPath })).toBeDefined()
-    for (const path of [`${scenePage}/skills/new`, `${scenePage}/skills/not-a-uuid`,
-      `${groupPath}/extra`, `${groupPath}?from=desktop`]) {
-      expect(parseYunsunCreatorRequest({ ...request, path })).toBeUndefined()
-    }
-    const usesAccount = (method: string, path: string) =>
-      creatorRequestUsesAccount(new URL(path, origin), origin, 'xhr', method)
-    const groupApi = `${sceneApi}/skill-groups/${sceneId}`
-    const allowed = [
-      ['GET', groupApi], ['PUT', groupApi], ['GET', `${groupApi}/convert-preview`],
-      ['POST', `${groupApi}/suggest`], ['GET', '/api/me/skills'],
-    ] as const
-    for (const [method, path] of allowed) expect(usesAccount(method, path)).toBe(true)
-    const denied = [
-      ['POST', groupApi], ['PATCH', groupApi], ['DELETE', groupApi],
-      ['POST', `${groupApi}/convert-preview`], ['PUT', `${groupApi}/convert-preview`],
-      ['GET', `${groupApi}/suggest`], ['PUT', `${groupApi}/suggest`],
-      ['GET', `${sceneApi}/skill-groups/${sceneId}/unrelated`],
-    ] as const
-    for (const [method, path] of denied) expect(usesAccount(method, path)).toBe(false)
-    expect(creatorRequestUsesAccount(new URL(`${groupApi}?extra=1`, origin), origin, 'xhr', 'GET')).toBe(false)
-    expect(creatorRequestUsesAccount(new URL(groupApi, origin), origin, 'script', 'GET')).toBe(false)
-    expect(creatorRequestUsesAccount(new URL(groupApi, 'https://other.test'), origin, 'xhr', 'GET')).toBe(false)
   })
 
   it('allows the same-origin team read the submission control needs (task 3)', () => {
@@ -184,29 +173,15 @@ describe('Yunsun creator window', () => {
     expect(usesAccount('GET', '/api/teams/me', 'script')).toBe(false)
   })
 
-  it('allows only the four author test-run endpoints on the four-tab editor (task 5)', () => {
-    const groupApi = `${sceneApi}/skill-groups/${sceneId}`
-    const runs = `${groupApi}/test-runs`
-    const one = `${runs}/${sceneId}`
-    const actions = `${one}/actions`
-    const usesAccount = (method: string, path: string) =>
-      creatorRequestUsesAccount(new URL(path, origin), origin, 'xhr', method)
-    const allowed = [
-      ['GET', runs], ['POST', runs], ['GET', one], ['POST', actions],
-    ] as const
-    for (const [method, path] of allowed) {
-      expect(usesAccount(method, path)).toBe(true)
-      expect(creatorRequestUsesAccount(new URL(`${path}?extra=1`, origin), origin, 'xhr', method)).toBe(false)
-      expect(creatorRequestUsesAccount(new URL(path, 'https://other.test'), origin, 'xhr', method)).toBe(false)
-      expect(creatorRequestUsesAccount(new URL(path, origin), origin, 'script', method)).toBe(false)
-    }
-    const denied = [
-      ['PUT', runs], ['DELETE', runs], ['PATCH', runs],
-      ['POST', one], ['PUT', one], ['DELETE', one],
-      ['GET', actions], ['PUT', actions], ['DELETE', actions],
-      ['GET', `${runs}/not-a-uuid`], ['POST', `${one}/actions/extra`],
-      ['GET', `${groupApi}/test-runs/extra`], ['GET', `${groupApi}/unrelated`],
-    ] as const
-    for (const [method, path] of denied) expect(usesAccount(method, path)).toBe(false)
+  it('forwards native actions only from same-origin market-app or creator pages', () => {
+    const from = (url: string) => marketNativeActionSourceAllowed(new URL(url), origin)
+    expect(from(`${origin}/market-app/creator/skill-groups/${id}`)).toBe(true)
+    expect(from(`${origin}/creator/skill-groups/${id}`)).toBe(true)
+    expect(from(`${origin}/creator/workbenches/new`)).toBe(true)
+    expect(from(`${origin}/creator/`)).toBe(true)
+    expect(from(`https://other.test/creator/skill-groups/${id}`)).toBe(false)
+    expect(from(`${origin}/creator/scenes/`)).toBe(false)
+    expect(from(`${origin}/api/me/skills`)).toBe(false)
+    expect(from(`${origin}/`)).toBe(false)
   })
 })

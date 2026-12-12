@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { BrowserWindow, dialog, session } from 'electron'
-import { creatorRequestUsesAccount, creatorWindowPaths, isYunsunCreatorPath, MARKET_APP_NATIVE_ACTION, parseMarketAppNativeAction, type YunsunCreatorRequest } from './yunsun-creator-request.ts'
+import { creatorRequestUsesAccount, creatorWindowPaths, isYunsunCreatorPath, MARKET_APP_NATIVE_ACTION, marketNativeActionSourceAllowed, parseMarketAppNativeAction, type YunsunCreatorRequest } from './yunsun-creator-request.ts'
 
 /** frame.url 在首次导航提交前可能为空或不可解析：解析不出绝对地址时按「不是已提交的创作页」处理。 */
 function pageUrlOf(value: string | undefined): URL | undefined {
@@ -16,8 +16,7 @@ function pageUrlOf(value: string | undefined): URL | undefined {
  */
 export async function openYunsunCreatorWindow(owner: BrowserWindow, request: YunsunCreatorRequest): Promise<void> {
   const { origin, path, token } = request
-  const title = path.startsWith('/market-app') ? '教育工具市场'
-    : path.startsWith('/creator/scenes/') ? '应用场景创作' : '技能创作'
+  const title = path.startsWith('/market-app') && !path.startsWith('/market-app/creator/') ? '教育工具市场' : '创作中心'
   const browserSession = session.fromPartition(`yunsun-creator-${randomUUID()}`, { cache: false })
   const isCreatorPage = (url: URL): boolean => url.origin === origin
     && (url.pathname === '/creator' || isYunsunCreatorPath(url.pathname))
@@ -64,7 +63,7 @@ export async function openYunsunCreatorWindow(owner: BrowserWindow, request: Yun
     if (!destination.startsWith('yunsun-market:')) return
     event.preventDefault()
     const source = new URL(window.webContents.getURL())
-    if (source.origin !== origin || !source.pathname.startsWith('/market-app/')) return
+    if (!marketNativeActionSourceAllowed(source, origin)) return
     const action = parseMarketAppNativeAction(destination)
     if (action && !owner.isDestroyed()) {
       owner.webContents.send(MARKET_APP_NATIVE_ACTION, action)
