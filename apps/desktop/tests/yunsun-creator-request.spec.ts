@@ -68,7 +68,7 @@ describe('Yunsun creator window', () => {
   })
 
   it('accepts scene home, partitions and workbench editors', () => {
-    for (const path of ['/creator/scenes/', `${scenePage}/workbenches`, `${scenePage}/skills`, `${scenePage}/workbenches/new`,
+    for (const path of ['/creator/scenes/', scenePage, `${scenePage}/workbenches`, `${scenePage}/skills`, `${scenePage}/workbenches/new`,
       `${scenePage}/individual-skills/new`, `${scenePage}/individual-skills/us_aaaaaaaaaaaa`]) {
       expect(parseYunsunCreatorRequest({ ...request, path })).toBeDefined()
     }

@@ -5,7 +5,7 @@ export interface YunsunCreatorRequest {
 }
 
 const UUID = '[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}'
-const SCENE_PATH = new RegExp(`^/creator/scenes/(?:${UUID}/(?:skills(?:/${UUID})?|workbenches(?:/(?:${UUID}|new))?|individual-skills(?:/(?:new|us_[a-z0-9]{12}))?))?$`, 'u')
+const SCENE_PATH = new RegExp(`^/creator/scenes/(?:${UUID}(?:/(?:skills(?:/${UUID})?|workbenches(?:/(?:${UUID}|new))?|individual-skills(?:/(?:new|us_[a-z0-9]{12}))?))?)?$`, 'u')
 const SKILL_PATH = /^\/creator\/(?:skills\/[A-Za-z0-9_-]{1,128})?$/u
 // 应用场景首页的分区查询串用于区分创作入口。
 const SCENES_HOME = '/creator/scenes/'
