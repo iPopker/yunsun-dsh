@@ -7,6 +7,26 @@ const id = 'fb2d3449-df46-48c1-94d1-326abc9472f3'
 const groupApi = `/api/me/skill-groups/${id}`
 
 describe('Yunsun creator window', () => {
+  it('authenticates standalone skill group creation and suggestions only on the expected routes', () => {
+    const groups = '/api/me/skill-groups'
+    const suggest = `${groups}/suggest`
+    const allows = (path: string, method = 'POST', type = 'xhr') =>
+      creatorRequestUsesAccount(new URL(path, origin), origin, type, method)
+    for (const groupId of ['new', id]) {
+      const path = `/creator/skill-groups/${groupId}`
+      expect(parseYunsunCreatorRequest({ ...request, path })).toBeDefined()
+      expect(creatorWindowPaths(path)).toEqual([`/market-app${path}`, path])
+    }
+    expect(allows(groups)).toBe(true)
+    expect(allows(suggest)).toBe(true)
+    expect(allows(`${groupApi}/suggest`)).toBe(true)
+    expect(allows(suggest, 'GET')).toBe(false)
+    expect(allows(suggest, 'POST', 'mainFrame')).toBe(false)
+    expect(allows(`https://other.example.test${suggest}`)).toBe(false)
+    for (const suffix of ['?x=1', '/', '/extra']) expect(allows(suggest + suffix)).toBe(false)
+    expect(allows(`${groups}/invalid/suggest`)).toBe(false)
+  })
+
   it('only accepts creator pages and a canonical HTTP origin from the desktop host', () => {
     expect(parseYunsunCreatorRequest(request)).toEqual(request)
     expect(parseYunsunCreatorRequest({ ...request, path: '/creator/skills/us_example' })).toBeDefined()
