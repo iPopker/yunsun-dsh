@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { creatorRequestUsesAccount, creatorWindowPaths, marketNativeActionSourceAllowed, parseMarketAppNativeAction, parseYunsunCreatorRequest } from '../src/yunsun-creator-request.ts'
+import { creatorRequestUsesAccount, creatorWindowPaths, marketNativeActionSourceAllowed, parseMarketAppNativeAction, parseYunsunCreatorRequest, shouldLeaveCreatorPage } from '../src/yunsun-creator-request.ts'
 
 const origin = 'https://edu.example.test'
 const request = { origin, path: '/creator/', token: 'fixture-session.signature' }
@@ -216,5 +216,11 @@ describe('Yunsun creator window', () => {
     expect(from(`${origin}/creator/scenes/`)).toBe(false)
     expect(from(`${origin}/api/me/skills`)).toBe(false)
     expect(from(`${origin}/`)).toBe(false)
+  })
+
+  it('leaves a page with unsaved edits only when the user picks 离开', () => {
+    expect(shouldLeaveCreatorPage(0)).toBe(true)
+    expect(shouldLeaveCreatorPage(1)).toBe(false)
+    expect(shouldLeaveCreatorPage(-1)).toBe(false)
   })
 })

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { BrowserWindow, dialog, session } from 'electron'
-import { creatorRequestUsesAccount, creatorWindowPaths, isYunsunCreatorPath, MARKET_APP_NATIVE_ACTION, marketNativeActionSourceAllowed, parseMarketAppNativeAction, type YunsunCreatorRequest } from './yunsun-creator-request.ts'
+import { CREATOR_LEAVE_BUTTONS, creatorRequestUsesAccount, creatorWindowPaths, isYunsunCreatorPath, MARKET_APP_NATIVE_ACTION, marketNativeActionSourceAllowed, parseMarketAppNativeAction, shouldLeaveCreatorPage, type YunsunCreatorRequest } from './yunsun-creator-request.ts'
 
 /** frame.url 在首次导航提交前可能为空或不可解析：解析不出绝对地址时按「不是已提交的创作页」处理。 */
 function pageUrlOf(value: string | undefined): URL | undefined {
@@ -69,6 +69,14 @@ export async function openYunsunCreatorWindow(owner: BrowserWindow, request: Yun
       owner.webContents.send(MARKET_APP_NATIVE_ACTION, action)
       owner.focus()
     }
+  })
+  // Electron 不会为 beforeunload 弹框，页面有未保存修改时会静默取消关闭/刷新；这里补一个原生确认。
+  window.webContents.on('will-prevent-unload', (event) => {
+    const choice = dialog.showMessageBoxSync(window, {
+      type: 'question', buttons: [...CREATOR_LEAVE_BUTTONS], defaultId: 1, cancelId: 1, title,
+      message: '有未保存的修改，确定离开吗？', detail: '离开后未保存的修改会丢失。',
+    })
+    if (shouldLeaveCreatorPage(choice)) event.preventDefault()
   })
   window.once('closed', () => {
     browserSession.webRequest.onBeforeRequest(null)

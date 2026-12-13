@@ -129,3 +129,11 @@ export function creatorRequestUsesAccount(url: URL, origin: string, resourceType
     || pathname === `${SKILL_API}/authoring-assist` || SKILL_PUBLISH.test(pathname) || WORKBENCH_SUBMIT.test(pathname)
     || SKILL_GROUP_SUGGEST.test(pathname))
 }
+
+/** 「有未保存的修改」确认框的按钮：0 = 离开，1 = 留下。 */
+export const CREATOR_LEAVE_BUTTONS = ['离开', '留下'] as const
+
+/** 仅当用户明确选了「离开」时才放行页面卸载；关闭框等其他结果一律留下。 */
+export function shouldLeaveCreatorPage(choice: number): boolean {
+  return choice === 0
+}
