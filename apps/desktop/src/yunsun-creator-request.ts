@@ -10,7 +10,8 @@ const PROJECT_PATH = new RegExp(`^/creator/(?:workbenches|skill-groups)/(?:new|$
 const SKILL_PATH = /^\/creator\/(?:skills\/[A-Za-z0-9_-]{1,128})?$/u
 const SKILL_GROUPS_API = '/api/me/skill-groups'
 const SKILL_GROUP_DETAIL = new RegExp(`^${SKILL_GROUPS_API}/${UUID}$`, 'u')
-const SKILL_GROUP_SUGGEST = new RegExp(`^${SKILL_GROUPS_API}/${UUID}/suggest$`, 'u')
+// 已保存的组走 /:id/suggest；未保存的新组走 /suggest。
+const SKILL_GROUP_SUGGEST = new RegExp(`^${SKILL_GROUPS_API}/(?:${UUID}/)?suggest$`, 'u')
 const SUBMISSIONS_API = '/api/me/tool-market/submissions'
 // 送审控件要读取当前账号所属团队和审核状态，只读同源 GET，不带任何团队写操作。
 const TEAM_ME_API = '/api/teams/me'
@@ -19,17 +20,19 @@ const WORKBENCH_DETAIL = new RegExp(`^${WORKBENCH_API}/${UUID}$`, 'u')
 const WORKBENCH_AUTHORING = new RegExp(`^${WORKBENCH_API}/${UUID}/authoring(?:/page)?$`, 'u')
 // 工作台私有技能组列表（只读）：唯一允许带查询串的技能组请求，单参数、严格 UUID。
 const WORKBENCH_GROUPS_QUERY = new RegExp(`^\\?workbenchId=${UUID}$`, 'u')
-const WORKBENCH_SUBMIT = new RegExp(`^${WORKBENCH_API}/${UUID}/(?:list|submit-revision)$`, 'u')
+const WORKBENCH_SUBMIT = new RegExp(`^${WORKBENCH_API}/${UUID}/(?:list|submit-revision|publish-personal)$`, 'u')
 export const MARKET_APP_ACTION_PATH = '/api/market-app/v1/action'
 const MARKET_APP_PAGE = /^\/market-app(?:\/[A-Za-z0-9_-]+)*\/?$/u
 const MARKET_WORKBENCH_ID = new RegExp(`^${UUID}$`, 'u')
 const MARKET_SKILL_ID = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$/u
+const MARKET_CARD_QUERY = /^\?card=[A-Za-z0-9_-]{1,100}$/u
 export const MARKET_APP_NATIVE_ACTION = 'yunsun-market:native-action'
 
 export type MarketAppNativeAction = {
-  kind: 'openWorkbench' | 'attachSkill' | 'trialGroup'
+  kind: 'openWorkbench' | 'attachSkill' | 'trialGroup' | 'trialWorkbench'
   id: string
   version?: number
+  card?: string
 }
 
 export function parseMarketAppNativeAction(value: string): MarketAppNativeAction | undefined {
@@ -39,9 +42,14 @@ export function parseMarketAppNativeAction(value: string): MarketAppNativeAction
   const id = url.pathname.slice(1)
   const kind = url.hostname === 'open-workbench' && MARKET_WORKBENCH_ID.test(id) ? 'openWorkbench'
     : url.hostname === 'attach-skill' && MARKET_SKILL_ID.test(id) ? 'attachSkill'
-      : url.hostname === 'trial-group' && MARKET_WORKBENCH_ID.test(id) ? 'trialGroup' : undefined
+      : url.hostname === 'trial-group' && MARKET_WORKBENCH_ID.test(id) ? 'trialGroup'
+        : url.hostname === 'trial-workbench' && MARKET_WORKBENCH_ID.test(id) ? 'trialWorkbench' : undefined
   if (!kind) return undefined
   if (!url.search) return { kind, id }
+  // 工作台草稿试跑只接受唯一的 ?card=<任务卡 id>。
+  if (kind === 'trialWorkbench') {
+    return MARKET_CARD_QUERY.test(url.search) ? { kind, id, card: url.search.slice('?card='.length) } : undefined
+  }
   // 草稿技能组没有发布版本，试跑动作不接受 version。
   if (kind === 'trialGroup') return undefined
   if (!/^\?version=[1-9][0-9]*$/u.test(url.search)) return undefined

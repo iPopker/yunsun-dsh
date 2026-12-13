@@ -51,6 +51,17 @@ describe('Yunsun creator window', () => {
     expect(parseMarketAppNativeAction('yunsun-market://trial-group/not-a-uuid')).toBeUndefined()
     expect(parseMarketAppNativeAction(`yunsun-market://trial-group/${id}?version=1`)).toBeUndefined()
     expect(parseMarketAppNativeAction(`yunsun-market://trial-group/${id}#x`)).toBeUndefined()
+    expect(parseMarketAppNativeAction(`yunsun-market://trial-workbench/${id}`)).toEqual({ kind: 'trialWorkbench', id })
+    expect(parseMarketAppNativeAction(`yunsun-market://trial-workbench/${id}?card=c_1-A`)).toEqual({
+      kind: 'trialWorkbench', id, card: 'c_1-A',
+    })
+    expect(parseMarketAppNativeAction('yunsun-market://trial-workbench/not-a-uuid')).toBeUndefined()
+    for (const bad of ['?card=', '?card=a b', '?card=a.b', `?card=${'a'.repeat(101)}`, '?version=1',
+      '?card=a&x=1', '?card=a&card=b', '?x=1']) {
+      expect(parseMarketAppNativeAction(`yunsun-market://trial-workbench/${id}${bad}`)).toBeUndefined()
+    }
+    expect(parseMarketAppNativeAction(`yunsun-market://trial-workbench/${id}#x`)).toBeUndefined()
+    expect(parseMarketAppNativeAction(`yunsun-market://trial-workbench/${id}?card=a#x`)).toBeUndefined()
     expect(parseMarketAppNativeAction('yunsun-market://exec/something')).toBeUndefined()
     expect(parseMarketAppNativeAction(`yunsun-market://open-workbench/${id}?version=0`)).toBeUndefined()
     expect(parseMarketAppNativeAction(`yunsun-market://open-workbench/${id}?version=2&source=local`)).toBeUndefined()
@@ -103,6 +114,7 @@ describe('Yunsun creator window', () => {
     const allowed = [
       ['GET', '/api/me/skill-groups'], ['POST', '/api/me/skill-groups'],
       ['GET', groupApi], ['PATCH', groupApi], ['DELETE', groupApi], ['POST', `${groupApi}/suggest`],
+      ['POST', '/api/me/skill-groups/suggest'],
       ['GET', `/api/me/skill-groups?workbenchId=${id}`], ['GET', '/api/workbenches?scope=mine'],
     ] as const
     for (const [method, path] of allowed) {
@@ -117,6 +129,7 @@ describe('Yunsun creator window', () => {
       ['PUT', '/api/me/skill-groups'], ['DELETE', '/api/me/skill-groups'], ['PUT', groupApi],
       ['GET', `${groupApi}/suggest`], ['PUT', `${groupApi}/suggest`], ['GET', `${groupApi}/unrelated`],
       ['GET', '/api/me/skill-groups/not-a-uuid'], ['DELETE', `${groupApi}/suggest`],
+      ['GET', '/api/me/skill-groups/suggest'], ['POST', '/api/me/skill-groups/not-a-uuid/suggest'],
       ['GET', `/api/workbenches/${id}/skill-groups`],
       ['POST', `/api/me/skill-groups?workbenchId=${id}`], ['DELETE', `/api/me/skill-groups?workbenchId=${id}`],
       ['GET', '/api/me/skill-groups?workbenchId=not-a-uuid'], ['GET', '/api/me/skill-groups?workbenchId='],
@@ -140,7 +153,7 @@ describe('Yunsun creator window', () => {
     const allowed = [
       ['GET', '/api/agents'], ['GET', '/api/skills'], ['POST', '/api/workbenches'],
       ['GET', `${workbench}/authoring`], ['PUT', workbench],
-      ['POST', `${workbench}/list`], ['POST', `${workbench}/submit-revision`],
+      ['POST', `${workbench}/list`], ['POST', `${workbench}/submit-revision`], ['POST', `${workbench}/publish-personal`],
       ['GET', submissions], ['POST', submissions],
     ] as const
     for (const [method, path] of allowed) {
