@@ -11,6 +11,10 @@ const SKILL_PATH = /^\/creator\/(?:skills\/[A-Za-z0-9_-]{1,128})?$/u
 const SCENES_HOME = '/creator/scenes/'
 const SECTION_QUERY = /^\?section=(?:workbenches|skills|individual-skills)$/u
 const SCENES_API = '/api/me/authoring-scenes'
+const GROUP_PAGE = new RegExp(`^/creator/skill-groups/(?:new|${UUID})?$`, 'u')
+const GROUP_API = '/api/me/skill-groups'
+const GROUP_DETAIL = new RegExp(`^${GROUP_API}/${UUID}$`, 'u')
+const GROUP_SUGGEST = new RegExp(`^${GROUP_API}/(?:${UUID}/)?suggest$`, 'u')
 const SCENE_DETAIL = new RegExp(`^${SCENES_API}/${UUID}$`, 'u')
 const SCENE_ORDER = new RegExp(`^${SCENES_API}/${UUID}/order/(?:workbenches|skills)$`, 'u')
 const SCENE_REF = new RegExp(`^${SCENES_API}/${UUID}/refs/(?:workbenches/${UUID}|skills/us_[a-z0-9]{12})$`, 'u')
@@ -73,7 +77,7 @@ export function isYunsunCreatorPath(path: string): boolean {
   }
   // 只有应用场景首页可带分区查询。
   if (search !== '') return pathname === SCENES_HOME && SECTION_QUERY.test(search)
-  return SKILL_PATH.test(pathname) || SCENE_PATH.test(pathname)
+  return SKILL_PATH.test(pathname) || SCENE_PATH.test(pathname) || GROUP_PAGE.test(pathname)
 }
 
 /**
@@ -91,7 +95,7 @@ export function parseYunsunCreatorRequest(message: object): YunsunCreatorRequest
 }
 
 export function creatorWindowPaths(path: string): string[] {
-  return path.startsWith('/creator/scenes/') ? [`/market-app${path}`, path] : [path]
+  return path.startsWith('/creator/scenes/') || GROUP_PAGE.test(path) ? [`/market-app${path}`, path] : [path]
 }
 
 /**
@@ -109,6 +113,9 @@ export function creatorRequestUsesAccount(url: URL, origin: string, resourceType
     return (method === 'GET' && search === '?scope=mine') || (method === 'POST' && search === '')
   }
   if (search !== '') return false
+  if (pathname === GROUP_API) return method === 'GET' || method === 'POST'
+  if (GROUP_DETAIL.test(pathname)) return method === 'GET' || method === 'PATCH'
+  if (GROUP_SUGGEST.test(pathname)) return method === 'POST'
   if (pathname === SCENES_API || pathname === SKILL_API || pathname === SUBMISSIONS_API || SCENE_GROUPS.test(pathname)) {
     return method === 'GET' || method === 'POST'
   }
