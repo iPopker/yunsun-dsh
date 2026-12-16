@@ -7,6 +7,37 @@ const id = 'fb2d3449-df46-48c1-94d1-326abc9472f3'
 const groupApi = `/api/me/skill-groups/${id}`
 
 describe('Yunsun creator window', () => {
+  it('recognizes both plugin editor entry points and rejects unrelated standalone paths', () => {
+    for (const segment of ['new', id]) {
+      const path = `/creator/plugins/${segment}`
+      expect(creatorWindowPaths(path)).toEqual([`/market-app${path}`, path])
+      for (const page of creatorWindowPaths(path)) {
+        expect(parseYunsunCreatorRequest({ ...request, path: page })).toBeDefined()
+      }
+    }
+    for (const path of ['/creator/plugins/admin', `/creator/plugins/${id}/extra`, '/creator/plugins/new?x=1']) {
+      expect(parseYunsunCreatorRequest({ ...request, path })).toBeUndefined()
+    }
+  })
+  it('limits plugin authoring credentials to same-origin creator operations', () => {
+    const base = '/api/plugin-market/creator/'
+    const allows = (path: string, method: string, type = 'xhr', host = origin) =>
+      creatorRequestUsesAccount(new URL(base + path, host), origin, type, method)
+    for (const [path, method] of [
+      ['plugins', 'GET'], [`plugins/${id}`, 'GET'], ['versions', 'POST'],
+      [`revisions/${id}`, 'PATCH'], [`revisions/${id}/cover`, 'POST'],
+      ['submissions', 'POST'], [`submissions/${id}/withdraw`, 'POST'], [`targets/${id}/unlist`, 'POST'],
+    ] as const) {
+      expect(allows(path, method)).toBe(true)
+      expect(allows(path, method, 'xhr', 'https://other.test')).toBe(false)
+      expect(allows(path + '?x=1', method)).toBe(false)
+      expect(allows(path, 'DELETE')).toBe(false)
+    }
+    expect(allows(`revisions/${id}/cover`, 'GET', 'image')).toBe(true)
+    expect(allows('plugins', 'GET', 'image')).toBe(false)
+    expect(allows('versions', 'GET')).toBe(false)
+    expect(allows('plugins/invalid', 'GET')).toBe(false)
+  })
   it('authenticates standalone skill group creation and suggestions only on the expected routes', () => {
     const groups = '/api/me/skill-groups'
     const suggest = `${groups}/suggest`

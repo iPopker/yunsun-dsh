@@ -5,7 +5,8 @@ export interface YunsunCreatorRequest {
 }
 
 const UUID = '[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}'
-// 创作中心（ADR 0048）：技能、工作台、技能组三类项目；页面地址不带查询串。
+// 创作中心（ADR 0048）：技能、工作台、技能组和插件。页面地址不带查询串。
+const PLUGIN_PAGE = new RegExp(`^/creator/plugins/(?:(?:new|${UUID})/?)?$`, 'u')
 const PROJECT_PATH = new RegExp(`^/creator/(?:workbenches|skill-groups)/(?:new|${UUID})?$`, 'u')
 const SKILL_PATH = /^\/creator\/(?:skills\/[A-Za-z0-9_-]{1,128})?$/u
 const SKILL_GROUPS_API = '/api/me/skill-groups'
@@ -13,6 +14,11 @@ const SKILL_GROUP_DETAIL = new RegExp(`^${SKILL_GROUPS_API}/${UUID}$`, 'u')
 // 已保存的组走 /:id/suggest；未保存的新组走 /suggest。
 const SKILL_GROUP_SUGGEST = new RegExp(`^${SKILL_GROUPS_API}/(?:${UUID}/)?suggest$`, 'u')
 const SUBMISSIONS_API = '/api/me/tool-market/submissions'
+const PLUGIN_API = '/api/plugin-market/creator'
+const PLUGIN_LIST_OR_DETAIL = new RegExp(`^${PLUGIN_API}/plugins(?:/${UUID})?$`, 'u')
+const PLUGIN_REVISION = new RegExp(`^${PLUGIN_API}/revisions/${UUID}$`, 'u')
+const PLUGIN_COVER = new RegExp(`^${PLUGIN_API}/revisions/${UUID}/cover$`, 'u')
+const PLUGIN_ACTION = new RegExp(`^${PLUGIN_API}/(?:versions|submissions(?:/${UUID}/withdraw)?|targets/${UUID}/unlist)$`, 'u')
 // 送审控件要读取当前账号所属团队和审核状态，只读同源 GET，不带任何团队写操作。
 const TEAM_ME_API = '/api/teams/me'
 const WORKBENCH_API = '/api/workbenches'
@@ -63,11 +69,11 @@ const SKILL_PUBLISH = /^\/api\/me\/skills\/us_[a-z0-9]{12}\/(?:publish|publish-r
 
 /**
  * @param path Private Host path; creator pages never carry a query string.
- * @returns Whether the path addresses a Skill, workbench or skill-group creator page.
+ * @returns Whether the path addresses a creator or market page.
  */
 export function isYunsunCreatorPath(path: string): boolean {
   if (path.trim() !== path || path.includes('?')) return false
-  return MARKET_APP_PAGE.test(path) || SKILL_PATH.test(path) || PROJECT_PATH.test(path)
+  return MARKET_APP_PAGE.test(path) || SKILL_PATH.test(path) || PROJECT_PATH.test(path) || PLUGIN_PAGE.test(path)
 }
 
 /**
@@ -95,7 +101,7 @@ export function parseYunsunCreatorRequest(message: object): YunsunCreatorRequest
 }
 
 export function creatorWindowPaths(path: string): string[] {
-  return path.startsWith('/creator/workbenches/') || path.startsWith('/creator/skill-groups/')
+  return path.startsWith('/creator/workbenches/') || path.startsWith('/creator/skill-groups/') || PLUGIN_PAGE.test(path)
     ? [`/market-app${path}`, path] : [path]
 }
 
@@ -107,14 +113,20 @@ export function creatorWindowPaths(path: string): string[] {
  * @returns Whether to attach the desktop account to this authoring request.
  */
 export function creatorRequestUsesAccount(url: URL, origin: string, resourceType: string, method: string): boolean {
-  if (url.origin !== origin || url.username || url.password || resourceType !== 'xhr') return false
+  if (url.origin !== origin || url.username || url.password) return false
   const { pathname, search } = url
+  if (resourceType === 'image') return method === 'GET' && !search && PLUGIN_COVER.test(pathname)
+  if (resourceType !== 'xhr') return false
   if (pathname === MARKET_APP_ACTION_PATH) return method === 'POST' && search === ''
   if (pathname === WORKBENCH_API) {
     return (method === 'GET' && search === '?scope=mine') || (method === 'POST' && search === '')
   }
   if (pathname === SKILL_GROUPS_API && method === 'GET' && WORKBENCH_GROUPS_QUERY.test(search)) return true
   if (search !== '') return false
+  if (PLUGIN_LIST_OR_DETAIL.test(pathname)) return method === 'GET'
+  if (PLUGIN_REVISION.test(pathname)) return method === 'PATCH'
+  if (PLUGIN_COVER.test(pathname)) return method === 'GET' || method === 'POST'
+  if (PLUGIN_ACTION.test(pathname)) return method === 'POST'
   if (pathname === SKILL_GROUPS_API || pathname === SKILL_API || pathname === SUBMISSIONS_API) {
     return method === 'GET' || method === 'POST'
   }
