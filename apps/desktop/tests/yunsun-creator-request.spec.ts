@@ -26,6 +26,7 @@ describe('Yunsun creator window', () => {
     for (const [path, method] of [
       ['plugins', 'GET'], [`plugins/${id}`, 'GET'], ['versions', 'POST'],
       [`revisions/${id}`, 'PATCH'], [`revisions/${id}/cover`, 'POST'],
+      [`revisions/${id}/ai-review`, 'POST'], [`revisions/${id}/improve`, 'POST'],
       ['submissions', 'POST'], [`submissions/${id}/withdraw`, 'POST'], [`targets/${id}/unlist`, 'POST'],
     ] as const) {
       expect(allows(path, method)).toBe(true)

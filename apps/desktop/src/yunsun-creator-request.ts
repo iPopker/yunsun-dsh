@@ -17,6 +17,7 @@ const SUBMISSIONS_API = '/api/me/tool-market/submissions'
 const PLUGIN_API = '/api/plugin-market/creator'
 const PLUGIN_LIST_OR_DETAIL = new RegExp(`^${PLUGIN_API}/plugins(?:/${UUID})?$`, 'u')
 const PLUGIN_REVISION = new RegExp(`^${PLUGIN_API}/revisions/${UUID}$`, 'u')
+const PLUGIN_ASSIST = new RegExp(`^${PLUGIN_API}/revisions/${UUID}/(?:ai-review|improve)$`, 'u')
 const PLUGIN_COVER = new RegExp(`^${PLUGIN_API}/revisions/${UUID}/cover$`, 'u')
 const PLUGIN_ACTION = new RegExp(`^${PLUGIN_API}/(?:versions|submissions(?:/${UUID}/withdraw)?|targets/${UUID}/unlist)$`, 'u')
 // 送审控件要读取当前账号所属团队和审核状态，只读同源 GET，不带任何团队写操作。
@@ -126,7 +127,7 @@ export function creatorRequestUsesAccount(url: URL, origin: string, resourceType
   if (PLUGIN_LIST_OR_DETAIL.test(pathname)) return method === 'GET'
   if (PLUGIN_REVISION.test(pathname)) return method === 'PATCH'
   if (PLUGIN_COVER.test(pathname)) return method === 'GET' || method === 'POST'
-  if (PLUGIN_ACTION.test(pathname)) return method === 'POST'
+  if (PLUGIN_ACTION.test(pathname) || PLUGIN_ASSIST.test(pathname)) return method === 'POST'
   if (pathname === SKILL_GROUPS_API || pathname === SKILL_API || pathname === SUBMISSIONS_API) {
     return method === 'GET' || method === 'POST'
   }
