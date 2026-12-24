@@ -44,6 +44,8 @@ export interface YunsunPackagedConfig {
   readonly schemaVersion: 1
   /** 云隼服务端地址，运行时变成 YUNSUN_SERVER_URL（环境变量优先）。 */
   readonly serverBaseUrl: string
+  /** 可选：教育技能市场地址，运行时变成 YUNSUN_MARKET_BASE（环境变量优先）。 */
+  readonly marketBaseUrl?: string
   readonly bundle: YunsunBundleRef
   /** 可选：更新器 bundle，随安装包预装，不参与热更新。 */
   readonly updaterBundle?: YunsunBundleRef
@@ -70,6 +72,7 @@ export function parseYunsunPackagedConfig(value: unknown): YunsunPackagedConfig 
   let protocol: string
   try { protocol = new URL(server).protocol } catch { throw new Error('yunsun.json: serverBaseUrl 不是合法 URL') }
   if (protocol !== 'http:' && protocol !== 'https:') throw new Error(`yunsun.json: serverBaseUrl 必须是 http/https，收到 ${protocol}`)
+  const marketBaseUrl = value.marketBaseUrl === undefined ? undefined : parseMarketBaseUrl(value.marketBaseUrl)
   const bundle = value.bundle
   if (!isRecord(bundle) || bundle.name !== YUNSUN_BUNDLE_NAME
     || typeof bundle.version !== 'string' || bundle.version === ''
@@ -79,10 +82,20 @@ export function parseYunsunPackagedConfig(value: unknown): YunsunPackagedConfig 
   const updaterBundle = value.updaterBundle === undefined ? undefined : parseUpdaterBundle(value.updaterBundle)
   const hotUpdate = value.hotUpdate === undefined ? undefined : parseHotUpdateConfig(value.hotUpdate)
   return {
-    schemaVersion: 1, serverBaseUrl: server, bundle: { name: bundle.name, version: bundle.version, file: bundle.file },
+    schemaVersion: 1, serverBaseUrl: server,
+    ...marketBaseUrl === undefined ? {} : { marketBaseUrl },
+    bundle: { name: bundle.name, version: bundle.version, file: bundle.file },
     ...updaterBundle === undefined ? {} : { updaterBundle },
     ...hotUpdate === undefined ? {} : { hotUpdate },
   }
+}
+
+function parseMarketBaseUrl(value: unknown): string {
+  if (typeof value !== 'string') throw new Error('yunsun.json: marketBaseUrl 必须是字符串')
+  let protocol: string
+  try { protocol = new URL(value).protocol } catch { throw new Error('yunsun.json: marketBaseUrl 不是合法 URL') }
+  if (protocol !== 'http:' && protocol !== 'https:') throw new Error(`yunsun.json: marketBaseUrl 必须是 http/https，收到 ${protocol}`)
+  return value.replace(/\/+$/u, '')
 }
 
 function parseUpdaterBundle(value: unknown): YunsunBundleRef {
@@ -126,6 +139,10 @@ export function readYunsunPackagedResources(resourcesPath: string | undefined): 
 export function applyYunsunPackagedEnv(env: Env, resources: YunsunPackagedResources): void {
   env.DSH_PRODUCT_BRAND ??= 'yunsun'
   env.YUNSUN_SERVER_URL ??= resources.config.serverBaseUrl
+  if (resources.config.marketBaseUrl !== undefined) {
+    env.YUNSUN_MARKET_BASE ??= resources.config.marketBaseUrl
+  }
+  env.MARKET_AUTO_UPDATE ??= '0'
   env.DSH_HOME ??= join(homedir(), YUNSUN_DSH_HOME_DIR_NAME)
   env.DSH_TELEMETRY_DISABLED ??= '1'
   env.DSH_TELEMETRY_MODE ??= 'DISABLED'

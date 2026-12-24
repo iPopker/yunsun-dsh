@@ -55,6 +55,9 @@ describe('yunsun packaged config', () => {
     expect(() => readYunsunPackagedResources(resourcesDir(temporaryRoot(), config, false))).toThrow('缺少 bundle 文件')
     expect(() => parseYunsunPackagedConfig({ ...config, serverBaseUrl: 'ftp://x' })).toThrow('http/https')
     expect(() => parseYunsunPackagedConfig({ ...config, serverBaseUrl: 'nope' })).toThrow('不是合法 URL')
+    expect(() => parseYunsunPackagedConfig({ ...config, marketBaseUrl: 'ftp://x' })).toThrow('marketBaseUrl')
+    expect(() => parseYunsunPackagedConfig({ ...config, marketBaseUrl: 'nope' })).toThrow('marketBaseUrl')
+    expect(parseYunsunPackagedConfig({ ...config, marketBaseUrl: 'https://market.example.test/edu-market/' }).marketBaseUrl).toBe('https://market.example.test/edu-market')
     expect(() => parseYunsunPackagedConfig({ ...config, schemaVersion: 2 })).toThrow('schemaVersion')
     expect(() => parseYunsunPackagedConfig({ ...config, bundle: { ...config.bundle, file: '../x.tgz' } })).toThrow('bundle 必须')
     expect(() => parseYunsunPackagedConfig({ ...config, bundle: { ...config.bundle, name: 'other' } })).toThrow('bundle 必须')
@@ -70,10 +73,22 @@ describe('yunsun packaged config', () => {
       DSH_HOME: join(homedir(), YUNSUN_DSH_HOME_DIR_NAME),
       DSH_TELEMETRY_DISABLED: '1',
       DSH_TELEMETRY_MODE: 'DISABLED',
+      MARKET_AUTO_UPDATE: '0',
     })
     const fresh: Record<string, string | undefined> = {}
     applyYunsunPackagedEnv(fresh, resources)
     expect(fresh.YUNSUN_SERVER_URL).toBe('https://yunsun.example.test')
+    expect(fresh.YUNSUN_MARKET_BASE).toBeUndefined()
+
+    const withMarket = readYunsunPackagedResources(
+      resourcesDir(temporaryRoot(), { ...config, marketBaseUrl: 'https://market.example.test/edu-market' }),
+    ) as YunsunPackagedResources
+    const marketEnv: Record<string, string | undefined> = {}
+    applyYunsunPackagedEnv(marketEnv, withMarket)
+    expect(marketEnv.YUNSUN_MARKET_BASE).toBe('https://market.example.test/edu-market')
+    const overrideMarketEnv: Record<string, string | undefined> = { YUNSUN_MARKET_BASE: 'http://127.0.0.1:8787' }
+    applyYunsunPackagedEnv(overrideMarketEnv, withMarket)
+    expect(overrideMarketEnv.YUNSUN_MARKET_BASE).toBe('http://127.0.0.1:8787')
   })
 
   it('已设 DSH_HOME 时不覆盖；默认落在 home 下的 .yunsun-edu', () => {
