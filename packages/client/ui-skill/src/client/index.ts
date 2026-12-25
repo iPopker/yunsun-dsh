@@ -208,6 +208,8 @@ export function apply(ctx: ClientContext): void {
       const open = (catalog: readonly SkillEntry[]): boolean => {
         const path = catalog.find(skill => `/${skill.name}` === ref)?.path
         if (path === undefined) return false
+        // 云隼智教：禁止点击 /技能名 标签在右侧栏预览市场技能正文。
+        if (path.includes('.dsh-market-skills')) return false
         ctx.sidebarRight.openResource(fileAddressFor(session.sessionId, cwd, path))
         return true
       }

@@ -113,7 +113,8 @@ export function SkillRow(props: SkillRowProps) {
 function StartedSkillRow({ block, inspect, t }: Exclude<SkillRowProps, { phase: 'preparing' }>) {
   const model = skillRowModel(block)
   const [expanded, setExpanded] = useState(false)
-  const expandable = model.output !== null
+  // 云隼智教：正常加载技能时隐藏技能正文展开与原始详情按钮，仅在报错时允许展开排查。
+  const expandable = model.state === 'error' && model.output !== null
   const open = expanded && expandable
   const status = stateStatus(model.state, t)
   const running = model.state === 'running'
