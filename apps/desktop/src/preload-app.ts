@@ -14,6 +14,7 @@ import { createDesktopBrowserBridge } from './preload-browser.ts'
 import { yunsunUpdatesBridgeExposed, yunsunUpdatesChannelsExposed } from './yunsun-updates-argument.ts'
 import { MARKET_APP_NATIVE_ACTION, type MarketAppNativeAction } from './yunsun-creator-request.ts'
 import type { FileDragHandle } from '@deepseek-ai/dsh-util-file-drag'
+import { createSharedTextureClientExport } from './shared-texture/preload.ts'
 
 // [yunsun] P2：云隼构建不暴露 updates；上游类型 DshDesktopProductApi 保持不变。
 // [yunsun] P2：整包更新启用时通道固定为 stable，updates.channels 也不暴露（ADR 0056）。
@@ -72,11 +73,13 @@ function createProductApi(): ProductApi {
         return () => { ipcRenderer.off(DESKTOP_IPC.shortcutsChanged, handle) }
       },
     },
+    textures: createSharedTextureClientExport(ipcRenderer),
     // [yunsun] P2：云隼构建不暴露 updates，ui-settings-general 找不到它就不注册更新界面。
     ...yunsunUpdatesBridgeExposed(process.argv) ? { updates: {
       ...yunsunUpdatesChannelsExposed(process.argv) ? { channels: {
         get: () => ipcRenderer.invoke(DESKTOP_IPC.updatesChannelGet) as Promise<DesktopChannelState>,
         set: channel => ipcRenderer.invoke(DESKTOP_IPC.updatesChannelSet, channel) as Promise<DesktopChannelChangeResult>,
+        unlockNightly: () => ipcRenderer.invoke(DESKTOP_IPC.updatesChannelUnlock) as Promise<DesktopChannelChangeResult>,
         subscribe(listener) {
           const handle = (_event: Electron.IpcRendererEvent, state: DesktopChannelState): void => { listener(state) }
           ipcRenderer.on(DESKTOP_IPC.updatesChannelChanged, handle)
@@ -95,6 +98,10 @@ function createProductApi(): ProductApi {
 }
 
 if (location.protocol === `${SCHEME}:` && location.hostname === 'app') {
+  // Chromium commits about:blank without Electron's cancellable navigation events.
+  navigation.addEventListener('navigate', (event) => {
+    if (new URL(event.destination.url).protocol === 'about:') event.preventDefault()
+  })
   contextBridge.exposeInMainWorld('dshOnboarding', {
     hasApiKey: () => ipcRenderer.invoke(DESKTOP_IPC.onboardingApiKey) as Promise<boolean>,
     setActive: (active: boolean) => { ipcRenderer.send(DESKTOP_IPC.onboardingActive, active) },

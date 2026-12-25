@@ -118,6 +118,7 @@ describe('preload', () => {
   async function exposedApi(argv: string[]): Promise<DshDesktopProductApi> {
     vi.stubGlobal('process', { ...process, argv, isMainFrame: true })
     vi.stubGlobal('location', new URL('dsh-app://app/index.html'))
+    vi.stubGlobal('navigation', new EventTarget())
     await import('../src/preload-app.ts')
     return electron.contextBridge.exposeInMainWorld.mock.calls.find(([name]) => name === 'dshDesktop')?.[1] as DshDesktopProductApi
   }

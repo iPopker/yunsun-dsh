@@ -85,7 +85,7 @@ describe('createElectronBuilderConfig', () => {
     const config = createElectronBuilderConfig({ ...base, YUNSUN_DESKTOP_PRODUCT_NAME: '云隼智教', YUNSUN_DESKTOP_VERSION: '3.0.0' }, 'darwin', 'arm64')
     expect(config.extraMetadata.version).toBe('3.0.0')
     // package-target.ts 总会把 DSH_DESKTOP_BUILD_VERSION 设成上游构建版本，品牌版本仍然生效。
-    const withBuildVersion = createElectronBuilderConfig({ ...base, YUNSUN_DESKTOP_PRODUCT_NAME: '云隼智教', YUNSUN_DESKTOP_VERSION: '3.0.0', DSH_DESKTOP_BUILD_VERSION: '0.2.2-rc.3' }, 'darwin', 'arm64')
+    const withBuildVersion = createElectronBuilderConfig({ ...base, YUNSUN_DESKTOP_PRODUCT_NAME: '云隼智教', YUNSUN_DESKTOP_VERSION: '3.0.0', DSH_DESKTOP_BUILD_VERSION: '0.3.0-rc.5' }, 'darwin', 'arm64')
     expect(withBuildVersion.extraMetadata.version).toBe('3.0.0')
   })
 
