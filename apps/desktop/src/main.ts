@@ -44,8 +44,9 @@ import type { DesktopMessages } from './locale.ts'
 import { productName, yunsunBrandEnabled } from './yunsun-brand.ts'
 import { openYunsunCreatorWindow } from './yunsun-creator-window.ts'
 // [yunsun] P2：云隼构建关闭整包更新和强制更新策略。
-import { yunsunCoordinatorEnabled, yunsunMandatoryPolicyInput, yunsunUpdatesDisabled } from './yunsun-updates.ts'
-import { yunsunUpdatesDisabledArguments } from './yunsun-updates-argument.ts'
+import { yunsunAppUpdateRuntimeConfig, yunsunCoordinatorEnabled, yunsunMandatoryPolicyInput, yunsunUpdatesDisabled } from './yunsun-updates.ts'
+import { yunsunUpdatesDisabledArguments, yunsunUpdatesFixedChannelArguments } from './yunsun-updates-argument.ts'
+import { createYunsunAppUpdateRuntime } from './yunsun-app-update-runtime.ts'
 import { claimDesktopSingleInstance } from './single-instance.ts'
 import { desktopUpdateChannel } from './update-channel.ts'
 import { DesktopUpdateCoordinator } from './update-coordinator.ts'
@@ -81,7 +82,11 @@ import { DesktopTray } from './tray.ts'
 import { DesktopBackgroundNotice } from './background-notice.ts'
 
 // [yunsun] P2：由打包进应用的 yunsun.json 判定，不看 DSH_PRODUCT_BRAND（它会被外部环境变量覆盖）。
-const yunsunNoUpdates = yunsunUpdatesDisabled((process as { resourcesPath?: string }).resourcesPath)
+const yunsunBuild = yunsunUpdatesDisabled((process as { resourcesPath?: string }).resourcesPath)
+// [yunsun] P2（ADR 0056）：win32 x64 已打包且 yunsun.json 带 appUpdate 时启用整包更新，通道固定 stable；强制更新策略始终关闭。
+const yunsunAppUpdate = yunsunAppUpdateRuntimeConfig(
+  (process as { resourcesPath?: string }).resourcesPath, process.platform, process.arch, app.isPackaged)
+const yunsunNoUpdates = yunsunBuild && yunsunAppUpdate === undefined
 let focusPrimaryWindow = (): void => {}
 let stopForRecovery = async (): Promise<void> => { await stopOperationReports() }
 let shuttingDown = false
@@ -306,7 +311,10 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
       webviewTag: primary,
       devTools: true,
       // [yunsun] P2：preload 据此不暴露 dshDesktop.updates，页面不注册更新界面。
-      additionalArguments: yunsunUpdatesDisabledArguments(yunsunNoUpdates),
+      additionalArguments: [
+        ...yunsunUpdatesDisabledArguments(yunsunNoUpdates),
+        ...yunsunUpdatesFixedChannelArguments(yunsunAppUpdate !== undefined),
+      ],
     },
   })
   window.webContents.setWindowOpenHandler(({ url }) => {
@@ -719,13 +727,15 @@ async function main(): Promise<void> {
   }
 
   const manifest: unknown = JSON.parse(await readFile(join(app.getAppPath(), 'package.json'), 'utf8'))
-  const packagedChannel = desktopUpdateChannel(manifest)
+  // [yunsun] P2：整包更新启用时通道固定 stable，忽略本机设置里保存的通道。
+  const packagedChannel = yunsunAppUpdate === undefined ? desktopUpdateChannel(manifest) : 'stable'
   const channelSettings = new DesktopUpdateSettings(app.getPath('userData'), packagedChannel)
-  const initialChannel = await channelSettings.load()
+  const initialChannel = yunsunAppUpdate === undefined ? await channelSettings.load() : { kind: 'ready' as const, channel: packagedChannel }
   channelState = { channel: initialChannel.kind === 'ready' ? initialChannel.channel : null,
     packagedChannel, changing: false,
     ...(initialChannel.kind === 'error' ? { error: configurationFailure(initialChannel.error) } : {}) }
   const updateChannel = initialChannel.kind === 'ready' ? initialChannel.channel : packagedChannel
+  const yunsunAppUpdateRuntime = yunsunAppUpdate === undefined ? undefined : createYunsunAppUpdateRuntime(yunsunAppUpdate) // [yunsun] P2
   const updates = new DesktopUpdateCoordinator(
     publishUpdate,
     async () => {
@@ -751,6 +761,8 @@ async function main(): Promise<void> {
         const result = await updateDialog.show(parent, confirmation)
         if (result.response !== 0 || isMandatory()) return false
       }
+      // [yunsun] P2：用户确认之后、停止 Host 之前重新校验已下载的安装包；失败则整个安装失败并显示原因。
+      await yunsunAppUpdateRuntime?.verifyBeforeInstall(updates.state.version ?? '')
       // The update lock rejects new HTTP requests, including analytics intake.
       await track('desktop_upgrade_install_restart_click', {})
       if (backend.host !== host) throw new DesktopUpdatePreparationError('tasks-unavailable', locale.messages.updateTasksUnavailable)
@@ -781,11 +793,12 @@ async function main(): Promise<void> {
       }
       return true
     },
-    // [yunsun] P2：enabled 恒为 false，协调器不会调用 autoUpdater.checkForUpdates。
+    // [yunsun] P2：关闭时 enabled 恒为 false，协调器不会调用 autoUpdater.checkForUpdates。
     undefined, yunsunCoordinatorEnabled(yunsunNoUpdates), undefined,
     (success, reason) => { void track('desktop_upgrade_download_result', { is_success: success, ...reason === undefined ? {} : { error_reason: reason } }) },
-    updateChannel,
+    updateChannel, undefined, yunsunAppUpdateRuntime?.verifyAvailable,
   )
+  yunsunAppUpdateRuntime?.attach() // [yunsun] P2：必须在协调器替换 httpExecutor 之后。
 
   if (initialChannel.kind === 'error') updates.suspendConfiguration(initialChannel.error.path)
   const publishChannel = (state: DesktopChannelState): DesktopChannelState => {
@@ -937,6 +950,7 @@ async function main(): Promise<void> {
   let channelRequests = 0
   ipcMain.handle(DESKTOP_IPC.updatesChannelSet, async (event, channel: unknown): Promise<DesktopChannelChangeResult> => {
     assertProductSender(event)
+    if (yunsunAppUpdate !== undefined) throw new Error('desktop update: the update channel is fixed to stable') // [yunsun] P2
     if (!isDesktopUpdateChannel(channel)) throw new Error('desktop update: unsupported channel')
     if (channelState === undefined) throw new Error('desktop update: settings are not initialized')
     channelRequests++
@@ -1582,7 +1596,7 @@ async function main(): Promise<void> {
     ? ('dshMandatoryUpdatePolicy' in manifest ? manifest.dshMandatoryUpdatePolicy : undefined)
     : developmentPolicy === undefined ? undefined : JSON.parse(developmentPolicy) as unknown
   // [yunsun] P2：云隼构建没有强制更新策略，不会创建策略和策略窗口。
-  const policyConfig = resolveDesktopPolicyConfig(yunsunMandatoryPolicyInput(yunsunNoUpdates, policyInput), !app.isPackaged)
+  const policyConfig = resolveDesktopPolicyConfig(yunsunMandatoryPolicyInput(yunsunBuild, policyInput), !app.isPackaged)
   if (policyConfig !== undefined) {
     if (policyConfig.authentication === 'feishu-test') {
       policyAuth = new DesktopPolicyTestAuth(policyConfig.origin, policyConfig.allowedAuthOrigins, locale,

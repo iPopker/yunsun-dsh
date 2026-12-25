@@ -20,6 +20,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { compare, satisfies, valid } from 'semver'
 import { ensureYunsunHomePatch } from './yunsun-hot-update-home-patch.ts'
+import { parseAppUpdateConfig, type YunsunAppUpdateConfig } from './yunsun-app-update-manifest.ts'
 import { parseHotUpdateConfig, verifyStagedPackage, type VerifiedStagedPackage, type YunsunHotUpdateConfig } from './yunsun-hot-update-manifest.ts'
 
 /** 资源目录名（相对 process.resourcesPath）。 */
@@ -51,6 +52,8 @@ export interface YunsunPackagedConfig {
   readonly updaterBundle?: YunsunBundleRef
   /** 可选：热更新源和验签公钥；缺省时不启用热更新。 */
   readonly hotUpdate?: YunsunHotUpdateConfig
+  /** 可选：整包在线更新源和验签公钥（ADR 0056）；缺省时整包更新保持关闭。 */
+  readonly appUpdate?: YunsunAppUpdateConfig
 }
 
 export interface YunsunBundleRef { readonly name: string; readonly version: string; readonly file: string }
@@ -81,12 +84,14 @@ export function parseYunsunPackagedConfig(value: unknown): YunsunPackagedConfig 
   }
   const updaterBundle = value.updaterBundle === undefined ? undefined : parseUpdaterBundle(value.updaterBundle)
   const hotUpdate = value.hotUpdate === undefined ? undefined : parseHotUpdateConfig(value.hotUpdate)
+  const appUpdate = value.appUpdate === undefined ? undefined : parseAppUpdateConfig(value.appUpdate)
   return {
     schemaVersion: 1, serverBaseUrl: server,
     ...marketBaseUrl === undefined ? {} : { marketBaseUrl },
     bundle: { name: bundle.name, version: bundle.version, file: bundle.file },
     ...updaterBundle === undefined ? {} : { updaterBundle },
     ...hotUpdate === undefined ? {} : { hotUpdate },
+    ...appUpdate === undefined ? {} : { appUpdate },
   }
 }
 

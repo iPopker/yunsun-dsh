@@ -8,6 +8,7 @@
  * 后者由 yunsun-packaged-init 用 `??=` 设置，会被外部环境变量覆盖。
  */
 
+import { APP_UPDATE_TARGET, type YunsunAppUpdateConfig } from './yunsun-app-update-manifest.ts'
 import { readYunsunPackagedResources } from './yunsun-preinstall.ts'
 
 /**
@@ -34,4 +35,26 @@ export function yunsunMandatoryPolicyInput(disabled: boolean, input: unknown): u
  */
 export function yunsunCoordinatorEnabled(disabled: boolean): (() => boolean) | undefined {
   return disabled ? () => false : undefined
+}
+
+/** 启用整包更新时的运行时配置：`sourceUrl` 是实际更新源 `<feedUrl><target>/`。 */
+export interface YunsunAppUpdateRuntimeConfig extends YunsunAppUpdateConfig {
+  readonly sourceUrl: string
+}
+
+/**
+ * ADR 0056：只有已打包的 win32 x64 云隼构建、且 yunsun.json 带 appUpdate 时才启用整包更新。
+ * 其他情况（没有 appUpdate、mac、开发版）返回 undefined，整包更新保持关闭。
+ * @param resourcesPath - Electron 的 process.resourcesPath。
+ * @param platform - process.platform。
+ * @param arch - process.arch。
+ * @param packaged - app.isPackaged。
+ */
+export function yunsunAppUpdateRuntimeConfig(
+  resourcesPath: string | undefined, platform: string, arch: string, packaged: boolean,
+): YunsunAppUpdateRuntimeConfig | undefined {
+  if (!packaged || platform !== 'win32' || arch !== 'x64') return undefined
+  const appUpdate = readYunsunPackagedResources(resourcesPath)?.config.appUpdate
+  if (appUpdate === undefined) return undefined
+  return { ...appUpdate, sourceUrl: `${appUpdate.feedUrl}${APP_UPDATE_TARGET}/` }
 }

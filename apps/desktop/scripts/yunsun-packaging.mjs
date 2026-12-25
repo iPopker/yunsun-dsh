@@ -1,4 +1,7 @@
 /** [yunsun] 品牌打包配置：只在设置 YUNSUN_DESKTOP_PRODUCT_NAME 时生效，不设则与上游构建完全一致。 */
+import { createPublicKey } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const UPSTREAM_PRODUCT_NAME = 'DeepSeek Harness'
@@ -67,6 +70,75 @@ export function desktopArtifactStem(env, buildVersion) {
  */
 export function yunsunUpdatesDisabledForPackaging(env) {
   return resolveYunsunPackaging(env) !== undefined || env.YUNSUN_RESOURCES_DIR !== undefined
+}
+
+const APP_UPDATE_TARGET = 'win-x64'
+const APP_UPDATE_CHANNEL = 'stable'
+const APP_UPDATE_KEY_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u
+const LOOPBACK_IPV4 = /^127(?:\.\d{1,3}){3}$/u
+
+/**
+ * [yunsun] P2 (ADR 0056): validate `yunsun.json.appUpdate`. Mirrors src/yunsun-app-update-manifest.ts parseAppUpdateConfig;
+ * tests/yunsun-app-update.spec.ts runs both against the same cases.
+ * @param {unknown} value - The appUpdate value from yunsun.json.
+ * @returns {{ feedUrl: string, publicKeys: Record<string, string> }} Validated configuration.
+ */
+export function parseYunsunAppUpdate(value) {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error('yunsun.json: appUpdate 必须是对象')
+  const feed = value.feedUrl
+  if (typeof feed !== 'string') throw new Error('yunsun.json: appUpdate.feedUrl 必须是字符串')
+  let url
+  try { url = new URL(feed) } catch { throw new Error('yunsun.json: appUpdate.feedUrl 不是合法 URL') }
+  const loopback = url.hostname === 'localhost' || url.hostname === '[::1]' || LOOPBACK_IPV4.test(url.hostname)
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) {
+    throw new Error(`yunsun.json: appUpdate.feedUrl 必须是 https（只有本机回环地址允许 http），收到 ${url.protocol}//${url.hostname}`)
+  }
+  if (url.username !== '' || url.password !== '' || url.search !== '' || url.hash !== '') {
+    throw new Error('yunsun.json: appUpdate.feedUrl 不能带账号、query 或 hash')
+  }
+  if (!feed.endsWith('/')) throw new Error('yunsun.json: appUpdate.feedUrl 必须以 / 结尾')
+  const keys = value.publicKeys
+  if (typeof keys !== 'object' || keys === null || Array.isArray(keys) || Object.keys(keys).length === 0) {
+    throw new Error('yunsun.json: appUpdate.publicKeys 至少要有一项')
+  }
+  const publicKeys = {}
+  for (const [keyId, pem] of Object.entries(keys)) {
+    if (!APP_UPDATE_KEY_ID.test(keyId)) throw new Error(`yunsun.json: appUpdate.publicKeys 的 keyId ${JSON.stringify(keyId)} 不合法`)
+    if (typeof pem !== 'string') throw new Error(`yunsun.json: appUpdate.publicKeys.${keyId} 必须是 PEM 字符串`)
+    let type
+    try { type = createPublicKey(pem).asymmetricKeyType } catch (error) {
+      throw new Error(`yunsun.json: appUpdate.publicKeys.${keyId} 不是可解析的公钥：${error.message}`)
+    }
+    if (type !== 'ed25519') throw new Error(`yunsun.json: appUpdate.publicKeys.${keyId} 必须是 ed25519 公钥，收到 ${String(type)}`)
+    publicKeys[keyId] = pem
+  }
+  return { feedUrl: feed, publicKeys }
+}
+
+/**
+ * [yunsun] P2 (ADR 0056): the update feed a Windows x64 Yunsun build embeds, read from the `yunsun.json` under
+ * YUNSUN_RESOURCES_DIR (the same file the packaged application reads at runtime).
+ * A present but invalid appUpdate fails the build for every target; other targets and builds without appUpdate return undefined.
+ * @param {NodeJS.ProcessEnv} env - Packaging environment.
+ * @param {NodeJS.Platform} platform - Target platform.
+ * @param {string} arch - Target architecture.
+ * @returns {{ channel: 'stable', target: 'win-x64', publicUrl: string } | undefined} Feed for electron-builder's generic publisher.
+ */
+export function yunsunAppUpdateForPackaging(env, platform, arch) {
+  const dir = env.YUNSUN_RESOURCES_DIR
+  if (dir === undefined) return undefined
+  const file = join(dir, 'yunsun.json')
+  let text
+  try { text = readFileSync(file, 'utf8') } catch (error) {
+    if (error.code === 'ENOENT') return undefined
+    throw new Error(`yunsun packaging: cannot read ${file}: ${error.message}`)
+  }
+  let config
+  try { config = JSON.parse(text) } catch (error) { throw new Error(`yunsun packaging: ${file} is not valid JSON: ${error.message}`) }
+  if (config.appUpdate === undefined) return undefined
+  const appUpdate = parseYunsunAppUpdate(config.appUpdate)
+  if (platform !== 'win32' || arch !== 'x64') return undefined
+  return { channel: APP_UPDATE_CHANNEL, target: APP_UPDATE_TARGET, publicUrl: `${appUpdate.feedUrl}${APP_UPDATE_TARGET}/` }
 }
 
 function escapeRegExp(text) {

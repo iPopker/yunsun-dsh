@@ -1,0 +1,184 @@
+{
+  "_note": "仅含公钥的测试向量：签名由一次性测试密钥生成，私钥已丢弃，仓库里没有任何私钥。ADR 0056。edu-agent 的 sign-desktop-update.mjs 与 dsh 的 yunsun-app-update-manifest.ts 用它做交叉测试；dsh 里 tests/fixtures/yunsun-desktop-update-vector.json 是同一份副本。",
+  "publicKeys": {
+    "test-app-1": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAuNUd2uzkSLCFmnlgraA870rygFa/BTGIAaUkCvk9U9c=\n-----END PUBLIC KEY-----\n"
+  },
+  "manifest": {
+    "schemaVersion": 1,
+    "kind": "yunsun-desktop-app",
+    "version": "3.1.0",
+    "target": "win-x64",
+    "file": "yunsun-edu-3.1.0-win-x64.exe",
+    "sha512": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq==",
+    "size": 123456789,
+    "keyId": "test-app-1",
+    "expiresAt": "2027-03-26T00:00:00.000Z"
+  },
+  "canonical": "{\"expiresAt\":\"2027-03-26T00:00:00.000Z\",\"file\":\"yunsun-edu-3.1.0-win-x64.exe\",\"keyId\":\"test-app-1\",\"kind\":\"yunsun-desktop-app\",\"schemaVersion\":1,\"sha512\":\"qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq==\",\"size\":123456789,\"target\":\"win-x64\",\"version\":\"3.1.0\"}",
+  "signature": "AZ6BcjLH1Kt7QrXgiJECfchso4aG3isJQ0d8t4p12wPmTbkI3Uzh8GAASJz3dp7Aj/rSFKSLG5RsKUAkhgZRBw==",
+  "configCases": [
+    {
+      "name": "https 基地址",
+      "ok": true,
+      "value": {
+        "feedUrl": "https://updates.example.com/yunsun/",
+        "publicKeys": {
+          "test-app-1": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAuNUd2uzkSLCFmnlgraA870rygFa/BTGIAaUkCvk9U9c=\n-----END PUBLIC KEY-----\n"
+        }
+      }
+    },
+    {
+      "name": "回环 http 127.0.0.1",
+      "ok": true,
+      "value": {
+        "feedUrl": "http://127.0.0.1:8080/",
+        "publicKeys": {
+          "test-app-1": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAuNUd2uzkSLCFmnlgraA870rygFa/BTGIAaUkCvk9U9c=\n-----END PUBLIC KEY-----\n"
+        }
+      }
+    },
+    {
+      "name": "回环 http localhost",
+      "ok": true,
+      "value": {
+        "feedUrl": "http://localhost:8080/app/",
+        "publicKeys": {
+          "test-app-1": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAuNUd2uzkSLCFmnlgraA870rygFa/BTGIAaUkCvk9U9c=\n-----END PUBLIC KEY-----\n"
+        }
+      }
+    },
+    {
+      "name": "回环 http ::1",
+      "ok": true,
+      "value": {
+        "feedUrl": "http://[::1]:8080/",
+        "publicKeys": {
+          "test-app-1": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAuNUd2uzkSLCFmnlgraA870rygFa/BTGIAaUkCvk9U9c=\n-----END PUBLIC KEY-----\n"
+        }
+      }
+    },
+    {
+      "name": "非回环 http",
+      "ok": false,
+      "value": {
+        "feedUrl": "http://updates.example.com/",
+        "publicKeys": {
+          "test-app-1": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAuNUd2uzkSLCFmnlgraA870rygFa/BTGIAaUkCvk9U9c=\n-----END PUBLIC KEY-----\n"
+        }
+      }
+    },
+    {
+      "name": "ftp",
+      "ok": false,
+      "value": {
+        "feedUrl": "ftp://updates.example.com/",
+        "publicKeys": {
+          "test-app-1": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAuNUd2uzkSLCFmnlgraA870rygFa/BTGIAaUkCvk9U9c=\n-----END PUBLIC KEY-----\n"
+        }
+      }
+    },
+    {
+      "name": "不以 / 结尾",
+      "ok": false,
+      "value": {
+        "feedUrl": "https://updates.example.com/yunsun",
+        "publicKeys": {
+          "test-app-1": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAuNUd2uzkSLCFmnlgraA870rygFa/BTGIAaUkCvk9U9c=\n-----END PUBLIC KEY-----\n"
+        }
+      }
+    },
+    {
+      "name": "带 query",
+      "ok": false,
+      "value": {
+        "feedUrl": "https://updates.example.com/?a=1",
+        "publicKeys": {
+          "test-app-1": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAuNUd2uzkSLCFmnlgraA870rygFa/BTGIAaUkCvk9U9c=\n-----END PUBLIC KEY-----\n"
+        }
+      }
+    },
+    {
+      "name": "带 hash",
+      "ok": false,
+      "value": {
+        "feedUrl": "https://updates.example.com/#x",
+        "publicKeys": {
+          "test-app-1": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAuNUd2uzkSLCFmnlgraA870rygFa/BTGIAaUkCvk9U9c=\n-----END PUBLIC KEY-----\n"
+        }
+      }
+    },
+    {
+      "name": "带账号",
+      "ok": false,
+      "value": {
+        "feedUrl": "https://user:pw@updates.example.com/",
+        "publicKeys": {
+          "test-app-1": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAuNUd2uzkSLCFmnlgraA870rygFa/BTGIAaUkCvk9U9c=\n-----END PUBLIC KEY-----\n"
+        }
+      }
+    },
+    {
+      "name": "不是 URL",
+      "ok": false,
+      "value": {
+        "feedUrl": "not a url/",
+        "publicKeys": {
+          "test-app-1": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAuNUd2uzkSLCFmnlgraA870rygFa/BTGIAaUkCvk9U9c=\n-----END PUBLIC KEY-----\n"
+        }
+      }
+    },
+    {
+      "name": "feedUrl 不是字符串",
+      "ok": false,
+      "value": {
+        "feedUrl": 5,
+        "publicKeys": {
+          "test-app-1": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAuNUd2uzkSLCFmnlgraA870rygFa/BTGIAaUkCvk9U9c=\n-----END PUBLIC KEY-----\n"
+        }
+      }
+    },
+    {
+      "name": "公钥为空",
+      "ok": false,
+      "value": {
+        "feedUrl": "https://updates.example.com/",
+        "publicKeys": {}
+      }
+    },
+    {
+      "name": "公钥不是 PEM",
+      "ok": false,
+      "value": {
+        "feedUrl": "https://updates.example.com/",
+        "publicKeys": {
+          "k1": "nope"
+        }
+      }
+    },
+    {
+      "name": "公钥不是 ed25519",
+      "ok": false,
+      "value": {
+        "feedUrl": "https://updates.example.com/",
+        "publicKeys": {
+          "k1": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqmZgpz3dGTC6vhwnCULN\n/AuxpeYSCikS5lVrV5GXW7YWoP5aZjBNw1ooHHE0FAXiusDFp0owBJKT2K/E/LyA\nrBhPvKbZS5m2fAhpxS3yJNBjSY/Ftr99WMXMNxJp1eXIXiGN+fJ0y1vpHaMP429c\nMO/A1MVl25xQBb71GT40ZDRPYeeWd9W0MFGMn+5V2dyW4cdMd7eFOfaGpi1elZIu\nqvr9e8jKxmVorZw5VuuGcqLdtsnGNWYNuFe70NiVfUbMVJ79p2gvOKwduFt2Z+an\nJO6wg6zX+ISd/sd+fRsIt5h3bMtRj0/mBJ1InhXd//i+IvJ6N6UeFDVkunK2q8uK\nvQIDAQAB\n-----END PUBLIC KEY-----\n"
+        }
+      }
+    },
+    {
+      "name": "keyId 不合法",
+      "ok": false,
+      "value": {
+        "feedUrl": "https://updates.example.com/",
+        "publicKeys": {
+          "bad id": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAuNUd2uzkSLCFmnlgraA870rygFa/BTGIAaUkCvk9U9c=\n-----END PUBLIC KEY-----\n"
+        }
+      }
+    },
+    {
+      "name": "不是对象",
+      "ok": false,
+      "value": "x"
+    }
+  ]
+}

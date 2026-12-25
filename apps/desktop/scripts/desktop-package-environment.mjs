@@ -13,7 +13,7 @@ import { resolveMacOSPackageSettings } from './macos-package-settings.mjs'
 import { resolveWindowsSignatureCacheDirectory } from './windows-signature-cache-directory.mjs'
 import { resolveWindowsPackageSettings } from './windows-package-settings.mjs'
 import { resolveDesktopTargetBuildPaths } from './desktop-build-paths.mjs'
-import { yunsunUpdatesDisabledForPackaging } from './yunsun-packaging.mjs'
+import { yunsunAppUpdateForPackaging, yunsunUpdatesDisabledForPackaging } from './yunsun-packaging.mjs'
 
 const APP_ROOT = fileURLToPath(new URL('..', import.meta.url))
 const SHARED_SETTING = /^(?:DSH_DESKTOP_(?:APP_ID|AUTO_UPDATE_ENV|NPM_REGISTRY|MANDATORY_UPDATE_(?:CONFIG|(?:TEST|PROD)_ORIGIN))|DOWNLOAD_TEST_RELEASE_ID|DOWNLOAD_PROD_EO_ZONE_ID|DOWNLOAD_(?:TEST|PROD)_(?:ORIGIN|COS_BUCKET|COS_SECRET_ID|COS_SECRET_KEY))$/u
@@ -124,6 +124,7 @@ export function validateDesktopPackageEnvironment(environment, target, options =
   resolveNpmRegistry(environment)
   // [yunsun] P2：云隼构建不要求强制更新策略和更新源。
   const yunsunNoUpdates = yunsunUpdatesDisabledForPackaging(environment)
+  yunsunAppUpdateForPackaging(environment, target.platform, target.arch) // [yunsun] P2：appUpdate 不合法时在打包前就失败。
   if (!yunsunNoUpdates && (target.platform !== 'darwin' || !options.unsigned)) resolveDesktopPolicyEnvironment(environment)
   if (target.platform === 'darwin') resolveMacOSPackageSettings(environment)
   else resolveWindowsPackageSettings(environment)

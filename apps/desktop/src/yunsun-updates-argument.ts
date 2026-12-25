@@ -23,3 +23,22 @@ export function yunsunUpdatesDisabledArguments(disabled: boolean): string[] {
 export function yunsunUpdatesBridgeExposed(argv: readonly string[]): boolean {
   return !argv.includes(YUNSUN_UPDATES_DISABLED_ARGUMENT)
 }
+
+/** [yunsun] P2（ADR 0056）：整包更新已启用且通道固定为 stable；preload 据此不暴露通道选择，设置页不注册通道行。 */
+export const YUNSUN_UPDATES_FIXED_CHANNEL_ARGUMENT = '--yunsun-updates-fixed-channel'
+
+/**
+ * @param fixed - 主进程判定的「云隼整包更新已启用，通道固定」。
+ * @returns 传给 additionalArguments 的参数；否则为空数组。
+ */
+export function yunsunUpdatesFixedChannelArguments(fixed: boolean): string[] {
+  return fixed ? [YUNSUN_UPDATES_FIXED_CHANNEL_ARGUMENT] : []
+}
+
+/**
+ * preload 判断是否应该向页面暴露 `dshDesktop.updates.channels`。
+ * @param argv - preload 里的 process.argv。
+ */
+export function yunsunUpdatesChannelsExposed(argv: readonly string[]): boolean {
+  return !argv.includes(YUNSUN_UPDATES_FIXED_CHANNEL_ARGUMENT)
+}

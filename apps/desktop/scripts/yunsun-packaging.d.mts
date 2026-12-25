@@ -51,6 +51,22 @@ export function desktopArtifactStem(env: NodeJS.ProcessEnv, buildVersion: string
 export function yunsunUpdatesDisabledForPackaging(env: NodeJS.ProcessEnv): boolean
 
 /**
+ * [yunsun] P2 (ADR 0056): validate `yunsun.json.appUpdate`.
+ * @param value - The appUpdate value from yunsun.json.
+ * @returns Validated configuration; throws with the field name when invalid.
+ */
+export function parseYunsunAppUpdate(value: unknown): { feedUrl: string, publicKeys: Record<string, string> }
+
+/**
+ * [yunsun] P2 (ADR 0056): the update feed a Windows x64 Yunsun build embeds, read from YUNSUN_RESOURCES_DIR/yunsun.json.
+ * @param env - Packaging environment.
+ * @param platform - Target platform.
+ * @param arch - Target architecture.
+ * @returns Feed for electron-builder's generic publisher, or undefined when the build has no appUpdate or targets another platform.
+ */
+export function yunsunAppUpdateForPackaging(env: NodeJS.ProcessEnv, platform: NodeJS.Platform, arch: string): { channel: 'stable', target: 'win-x64', publicUrl: string } | undefined
+
+/**
  * Replace the upstream product name in installer resources.
  * @param locales - Installer locales; not modified.
  * @param productName - Branded product name.

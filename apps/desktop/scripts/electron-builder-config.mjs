@@ -1,5 +1,5 @@
 import { readInstallerLocales, renderInstallerStrings } from './installer-locales.mjs'
-import { brandInstallerLocales, desktopProductName, resolveYunsunPackaging, yunsunUpdatesDisabledForPackaging } from './yunsun-packaging.mjs'
+import { brandInstallerLocales, desktopProductName, resolveYunsunPackaging, yunsunAppUpdateForPackaging, yunsunUpdatesDisabledForPackaging } from './yunsun-packaging.mjs'
 import { officePackageDirectories } from '../../../scripts/libreoffice-packages.mjs'
 import { X509Certificate } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -104,7 +104,9 @@ export function createElectronBuilderConfig(
   if (windowsSigner !== undefined) {
     installWindowsNsisBootstrapSigner({ sign: windowsSigner })
   }
-  const update = unsigned || yunsunNoUpdates ? undefined : resolveDesktopAutoUpdateConfig(env, resolvedPlatform, resolvedArch)
+  // [yunsun] P2（ADR 0056）：win-x64 且 yunsun.json 带 appUpdate 时写 app-update.yml 和 stable.yml，无签名构建也一样；否则保持关闭。
+  const yunsunAppUpdate = yunsunAppUpdateForPackaging(env, resolvedPlatform, resolvedArch)
+  const update = yunsunAppUpdate ?? (unsigned || yunsunNoUpdates ? undefined : resolveDesktopAutoUpdateConfig(env, resolvedPlatform, resolvedArch))
   if (preparedRuntime !== undefined) buildPaths.dsh = preparedRuntime
   // electron-builder merges extraMetadata into the packaged manifest, so a build version here reaches
   // the artifact names, the update feed, and the installed app.getVersion() the updater compares against.

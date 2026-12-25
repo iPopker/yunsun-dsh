@@ -11,12 +11,14 @@ import { syncNativeTheme } from './preload-theme.ts'
 import { syncWindowsAppearance } from './preload-windows.ts'
 import { installMandatoryUpdateOverlay } from './preload-mandatory-overlay.ts'
 import { createDesktopBrowserBridge } from './preload-browser.ts'
-import { yunsunUpdatesBridgeExposed } from './yunsun-updates-argument.ts'
+import { yunsunUpdatesBridgeExposed, yunsunUpdatesChannelsExposed } from './yunsun-updates-argument.ts'
 import { MARKET_APP_NATIVE_ACTION, type MarketAppNativeAction } from './yunsun-creator-request.ts'
 import type { FileDragHandle } from '@deepseek-ai/dsh-util-file-drag'
 
 // [yunsun] P2：云隼构建不暴露 updates；上游类型 DshDesktopProductApi 保持不变。
-type ProductApi = Omit<DshDesktopProductApi, 'updates'> & Partial<Pick<DshDesktopProductApi, 'updates'>>
+// [yunsun] P2：整包更新启用时通道固定为 stable，updates.channels 也不暴露（ADR 0056）。
+type ProductUpdatesApi = Omit<DshDesktopProductApi['updates'], 'channels'> & Partial<Pick<DshDesktopProductApi['updates'], 'channels'>>
+type ProductApi = Omit<DshDesktopProductApi, 'updates'> & { readonly updates?: ProductUpdatesApi }
 
 function createProductApi(): ProductApi {
   return {
@@ -72,7 +74,7 @@ function createProductApi(): ProductApi {
     },
     // [yunsun] P2：云隼构建不暴露 updates，ui-settings-general 找不到它就不注册更新界面。
     ...yunsunUpdatesBridgeExposed(process.argv) ? { updates: {
-      channels: {
+      ...yunsunUpdatesChannelsExposed(process.argv) ? { channels: {
         get: () => ipcRenderer.invoke(DESKTOP_IPC.updatesChannelGet) as Promise<DesktopChannelState>,
         set: channel => ipcRenderer.invoke(DESKTOP_IPC.updatesChannelSet, channel) as Promise<DesktopChannelChangeResult>,
         subscribe(listener) {
@@ -80,7 +82,7 @@ function createProductApi(): ProductApi {
           ipcRenderer.on(DESKTOP_IPC.updatesChannelChanged, handle)
           return () => { ipcRenderer.off(DESKTOP_IPC.updatesChannelChanged, handle) }
         },
-      },
+      } } : {},
       status: () => ipcRenderer.invoke(DESKTOP_IPC.updatesStatus) as Promise<DesktopUpdatePresentation>,
       open: () => ipcRenderer.invoke(DESKTOP_IPC.updatesOpen) as Promise<void>,
       subscribe(listener) {
