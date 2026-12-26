@@ -5,6 +5,19 @@ import type { ModelSelection } from '@deepseek-ai/dsh-api-remotes/client'
 import type { ModelCatalog, ModelProviderGroup } from '@deepseek-ai/dsh-api-settings-controller/types'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 
+/** Per-account model options, merged with Host reasoning metadata by ID. */
+export interface AccountModel {
+  id: string
+  name: string
+  available: boolean
+  disabledReason?: string
+}
+
+/** Provider models including per-account usage permissions. */
+export type DirectoryGroup = Omit<ModelProviderGroup, 'models'> & {
+  models: readonly (ModelProviderGroup['models'][number] & Partial<AccountModel>)[]
+}
+
 /** Observable lifecycle of the shared model catalog. */
 export interface ModelCatalogState {
   value: ModelCatalog | null
@@ -32,6 +45,25 @@ export class ModelCatalogDirectory {
     return this.reasoning.get(JSON.stringify([selection.provider, selection.model]))
   }
 
+  private account?: { provider: string; load: () => Promise<AccountModel[]> } | undefined
+
+  /**
+   * Register an account-specific catalog and clear all previous account data.
+   * @param provider - Host route owned by this account.
+   * @param load - request fresh availability for this account.
+   * @returns cleanup for the registering plugin.
+   */
+  registerAccount(provider: string, load: () => Promise<AccountModel[]>): () => void {
+    const account = { provider, load }
+    this.account = account
+    this.resetGeneration()
+    return () => {
+      if (this.account !== account) return
+      this.account = undefined
+      this.resetGeneration()
+    }
+  }
+
   private generation = 0
   private inflight: Promise<ModelCatalog> | undefined
 
@@ -43,9 +75,12 @@ export class ModelCatalogDirectory {
 
   /**
    * Return the current generation's catalog, sharing its one in-flight load.
+   * @param refreshAccount - refresh account quotas on explicit menu reads.
    * @returns the loaded global catalog.
    */
-  load(): Promise<ModelCatalog> {
+  load(refreshAccount = false): Promise<ModelCatalog> {
+    const account = this.account
+    if (account && refreshAccount && !this.inflight) this.invalidate()
     const state = this.store.getSnapshot()
     if (state.status === 'ready' && state.value !== null) return Promise.resolve(state.value)
     if (this.inflight !== undefined) return this.inflight
@@ -54,22 +89,30 @@ export class ModelCatalogDirectory {
       draft.status = 'loading'
       draft.error = null
     })
-    const operation = this.ctx.remote.models.catalog().then((response) => {
+    const operation = Promise.all([this.ctx.remote.models.catalog(), account?.load()]).then(([response, options]) => {
       if (!response.ok) {
         throw new Error(`${response.error.code}: ${response.error.message}`)
       }
+      const value = !account || !options ? response.value : {
+        ...response.value,
+        groups: response.value.groups.map(group => group.id !== account.provider ? group : {
+          ...group,
+          models: options.map(option => ({ ...group.models.find(model => model.id === option.id), ...option })),
+        }),
+      }
       if (generation === this.generation) {
-        for (const group of response.value.groups) {
+        for (const group of value.groups) {
           for (const model of group.models) {
             this.reasoning.set(JSON.stringify([group.id, model.id]), model.reasoning)
           }
         }
-        this.store.set({ value: response.value, status: 'ready', error: null })
+        this.store.set({ value, status: 'ready', error: null })
       }
-      return response.value
+      return value
     }).catch((error: unknown) => {
       if (generation === this.generation) {
         this.store.update((draft) => {
+          if (account) draft.value = null
           draft.status = 'error'
           draft.error = error instanceof Error ? error.message : String(error)
         })

@@ -114,6 +114,29 @@ beforeEach(() => {
 })
 
 describe('PiAiAdapter provider routing', () => {
+  it('preserves school model ids on the authenticated yunsun gateway only', async () => {
+    const profile = {
+      api: 'openai-completions' as const, baseURL: 'https://gateway.invalid/v1',
+      models: [{ id: 'deepseek-flash', name: 'Flash', contextWindow: 100000, maxTokens: 8192 }],
+    }
+    const adapter = adapterOf({ yunsun: profile, another: profile })
+    const id = 'school:bf5d243e-0d07-4f07-9379-0ca369208e03'
+    const fetchModels = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({
+      data: [{ id, source: 'school', available: true, displayName: 'Regional' }],
+    }))
+    try {
+      expect(await adapter.listModels('yunsun')).toContainEqual(expect.objectContaining({ id, name: 'Regional' }))
+      expect(fetchModels).toHaveBeenCalledWith('https://gateway.invalid/v1/models', expect.any(Object))
+    } finally {
+      fetchModels.mockRestore()
+    }
+    const prepared = await adapter.prepareCall('yunsun', id)
+    expect(prepared.model).toMatchObject({ id, inputModalities: ['text'] })
+    expect(prepared.model.reasoning).toBeUndefined()
+    await expect(adapter.resolveModel('another', id)).rejects.toMatchObject({ code: 'UNKNOWN_MODEL' })
+    await expect(adapter.resolveModel('yunsun', 'school:bad')).rejects.toMatchObject({ code: 'UNKNOWN_MODEL' })
+  })
+
   it('resolves a catalog model dynamically and uses a private endpoint', async () => {
     const server = await mockServer([{ events: textEvents }])
     const ctx = await harness(server.url)

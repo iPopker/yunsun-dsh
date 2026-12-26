@@ -307,7 +307,7 @@ export class PiAiAdapter extends LlmAdapter {
 
   override imageRequestPricing(provider: string, model: string): LlmImageRequestPricing | undefined {
     const snapshot = this.current()
-    const selected = snapshot.models.getModel(provider, model)
+    const selected = this.lookupModel(snapshot, provider, model)
     if (selected === undefined) return undefined
     if (!selected.input.includes('image')) {
       return { priceImages: images => images.map(({ attachment }) => ({ visualTokens: 0, text: textOnlyImageText(attachment) })) }
@@ -361,13 +361,28 @@ export class PiAiAdapter extends LlmAdapter {
     return profile
   }
 
+  private lookupModel(snapshot: PiAiSnapshot, provider: string, model: string): Model<Api> | undefined {
+    const known = snapshot.models.getModel(provider, model)
+    if (known || provider !== 'yunsun' || !/^school:(?:default|[0-9a-f-]{36})$/.test(model)) return known
+    // Only the gateway knows the signed-in user's school keys. Reuse its transport,
+    // without inheriting Flash's vision or thinking capabilities.
+    const gateway = snapshot.models.getModel(provider, 'deepseek-flash')
+    if (!gateway) return undefined
+    const regional: Model<Api> = {
+      ...gateway, id: model, name: model, input: ['text'], reasoning: false,
+      contextWindow: 32768, maxTokens: 8192,
+    }
+    delete regional.thinkingLevelMap
+    return regional
+  }
+
   /** The configured descriptor for one exact route/model pair within one snapshot. */
   private modelOf(snapshot: PiAiSnapshot, provider: string, model: string): Model<Api> {
     const profile = this.profileOf(snapshot, provider)
     const failure = profile.modelErrors.get(model)
       ?? (profile.piProvider === undefined ? profile.catalogError : undefined)
     if (failure !== undefined) throw new LlmError(failure, 'INVALID_CONFIG')
-    const resolved = snapshot.models.getModel(provider, model)
+    const resolved = this.lookupModel(snapshot, provider, model)
     if (resolved === undefined) {
       throw new LlmError(`pi-ai provider "${provider}" has no configured model "${model}"`, 'UNKNOWN_MODEL')
     }
@@ -389,18 +404,35 @@ export class PiAiAdapter extends LlmAdapter {
     return Promise.resolve().then(async () => {
       const snapshot = this.current()
       const profile = this.profileOf(snapshot, provider)
-      try { await this.config.resolveApiKey(provider, profile) }
+      let apiKey: string | undefined
+      try { apiKey = await this.config.resolveApiKey(provider, profile) }
       catch (error) {
         // A route whose named key does not resolve cannot serve a request, so it offers no models until the key is stored.
         if (error instanceof LlmError && error.code === 'MISSING_CREDENTIAL') return []
         throw error
       }
-      return snapshot.models.getModels(provider).map(model => ({
+      const models: LlmModelInfo[] = snapshot.models.getModels(provider).map(model => ({
         provider,
         id: model.id,
         name: model.name,
         inputModalities: [...model.input],
       }))
+      // Session selection also checks the Host catalog before accepting a route.
+      const gateway = provider === 'yunsun' && snapshot.models.getModel(provider, 'deepseek-flash')
+      if (gateway && apiKey) {
+        const response = await fetch(gateway.baseUrl.replace(/\/+$/, '') + '/models', {
+          headers: { Authorization: `Bearer ${apiKey}` },
+          redirect: 'error',
+          signal: AbortSignal.timeout(10000),
+        })
+        if (!response.ok) throw new Error(`模型目录请求失败 (${response.status})`)
+        const { data } = await response.json() as { data: { id: string; displayName: string; source?: string; available?: boolean }[] }
+        for (const row of data) {
+          if (row.source !== 'school' || !row.available || !this.lookupModel(snapshot, provider, row.id)) continue
+          models.push({ provider, id: row.id, name: row.displayName, inputModalities: ['text'] })
+        }
+      }
+      return models
     })
   }
 

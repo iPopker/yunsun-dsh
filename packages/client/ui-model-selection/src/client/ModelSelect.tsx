@@ -5,7 +5,7 @@
  * each drilling into its own list — the provider-grouped model list over
  * the shared directory, and the effort levels. The trigger (313:14108's
  * ToggleButton) shows both: model name + effort in the caption tone.
- * Model catalogs above four entries show search, which retains focus while
+ * Managed catalogs and catalogs above four entries show search, which retains focus while
  * ↑/↓ cycle the highlighted result; Enter and Tab accept it. Smaller model
  * catalogs, root panes, and effort panes move focus between rows. Escape and Shift+Tab leave a drilled pane first and otherwise close
  * back to the trigger. A drilled pane focuses the current effort or model
@@ -132,7 +132,7 @@ export function ModelSelect(
           : { reasoningEffort: model.reasoning.defaultEffort },
       } satisfies ModelSelection,
     }))), [groups])
-  const showSearch = choices.length > 4
+  const showSearch = choices.length > 4 || choices.some(choice => choice.model.available !== undefined)
   const groupIndexes = useMemo(() => groups.map(group => ({
     group, index: new TextSearchIndex(group.models, model => ({ fuzzy: [model.name, model.id], substring: [model.description] })),
   })), [groups])
@@ -140,16 +140,19 @@ export function ModelSelect(
     ...group, models: index.search(showSearch ? query : ''),
   })).filter(group => group.models.length > 0), [groupIndexes, query, showSearch])
   const visibleModels = useMemo(() => filteredGroups.flatMap(group => group.models.map(model => ({
-    provider: group.id, model: model.id,
+    provider: group.id, model: model.id, disabled: model.available === false,
   }))), [filteredGroups])
   const currentVisibleIndex = visibleModels.findIndex(model =>
     model.provider === state.current?.provider && model.model === state.current.model)
-  const activeModelIndex = Math.min(highlightedIndex ?? Math.max(0, currentVisibleIndex), visibleModels.length - 1)
+  const enabledIndexes = visibleModels.flatMap((model, index) => model.disabled ? [] : [index])
+  const preferred = Math.min(highlightedIndex ?? Math.max(0, currentVisibleIndex), visibleModels.length - 1)
+  const activeModelIndex = enabledIndexes.includes(preferred) ? preferred : enabledIndexes[0] ?? -1
   const selectedIndex = state.current === null
     ? -1
     : choices.findIndex(c => c.selection.provider === state.current?.provider && c.selection.model === state.current.model)
   const currentChoice = choices[selectedIndex]
-  const reasoning = currentChoice?.model.reasoning
+  const disabled = currentChoice?.model.available === false
+  const reasoning = disabled ? undefined : currentChoice?.model.reasoning
   const effectiveEffort = state.current?.reasoningEffort ?? reasoning?.defaultEffort
   const effortLabel = currentChoice === undefined
     ? undefined
@@ -177,6 +180,25 @@ export function ModelSelect(
   }, [reasoning, hidesOff, t])
   const { pending } = state
   const busy = pending !== null
+
+  // Only the mounted composer may switch a stale route. Persist through
+  // the same Host selection as a click, once per unavailable selection.
+  const switched = useRef<string | null>(null)
+  useEffect(() => {
+    if (!available || locked || busy || state.status !== 'ready') return
+    const provider = state.current?.provider
+    const fallback = choices.find(c => c.group.id === provider && c.model.available === true)
+    if ((!disabled && currentChoice) || !fallback) {
+      switched.current = null
+      return
+    }
+    const key = JSON.stringify([state.current, fallback.selection])
+    if (switched.current === key) return
+    switched.current = key
+    void select(fallback.selection).then((result) => {
+      if (result && !result.ok) setToast({ seq: ++toastSeq.current, text: result.error.message })
+    })
+  }, [available, locked, busy, state.status, state.current, choices, disabled, currentChoice, select])
 
   const reload = (): void => {
     lastActionRef.current = 'load'
@@ -272,8 +294,8 @@ export function ModelSelect(
     triggerRef.current?.focus()
     setQuery('')
     setHighlightedIndex(null)
-    if (currentChoice === undefined) paneFocus.current = 'drill'
-    setPane(currentChoice === undefined ? MODEL_PANE : ROOT_PANE)
+    if (currentChoice === undefined || disabled) paneFocus.current = 'drill'
+    setPane(currentChoice === undefined || disabled ? MODEL_PANE : ROOT_PANE)
     setOpen(true)
     reload()
   }
@@ -343,9 +365,10 @@ export function ModelSelect(
     }
     if (pane.kind === 'model' && showSearch && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
       event.preventDefault()
-      if (!busy && visibleModels.length > 0) {
+      if (!busy && enabledIndexes.length > 0) {
         const direction = event.key === 'ArrowDown' ? 1 : -1
-        setHighlightedIndex((activeModelIndex + direction + visibleModels.length) % visibleModels.length)
+        const next = (enabledIndexes.indexOf(activeModelIndex) + direction + enabledIndexes.length) % enabledIndexes.length
+        setHighlightedIndex(enabledIndexes[next] ?? null)
         searchRef.current?.focus()
       }
       return
@@ -356,7 +379,7 @@ export function ModelSelect(
       if (event.key === 'Tab' && visibleModels.length === 0) return
       event.preventDefault()
       const highlighted = visibleModels[activeModelIndex]
-      if (!busy && highlighted !== undefined) choose(highlighted)
+      if (!busy && highlighted && !highlighted.disabled) choose({ provider: highlighted.provider, model: highlighted.model })
       return
     }
     // Tab settles like Enter and Shift+Tab leaves like Escape, so the menu's
@@ -518,11 +541,12 @@ export function ModelSelect(
         type="button"
         className={css.trigger}
         style={anchorStyle}
+        data-unavailable={disabled ? '' : undefined}
         aria-label={triggerAria}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? `${id}-menu` : undefined}
-        title={triggerLabel}
+        title={currentChoice?.model.disabledReason ?? triggerLabel}
         aria-busy={busy}
         data-selection-focus={selectionFocus ? '' : undefined}
         onBlur={() => { setSelectionFocus(false) }}
@@ -654,17 +678,18 @@ export function ModelSelect(
                             className={clsx(
                               css.option, css.modelOption, selected && css.selected, index === activeModelIndex && css.optionActive,
                             )}
-                            onMouseMove={busy || index === activeModelIndex ? undefined : () => {
+                            onMouseMove={busy || model.available === false || index === activeModelIndex ? undefined : () => {
                               if (showSearch) setHighlightedIndex(index)
                               else itemRefs.current[index]?.focus()
                             }}
                             key={model.id}
-                            title={model.name}
-                            disabled={busy}
+                            title={model.disabledReason ?? model.name}
+                            disabled={busy || model.available === false}
                             onClick={() => { choose({ provider: group.id, model: model.id }) }}
                           >
                             <span className={css.optionCopy}>
                               <span className={css.modelName}>{renderModelLabel(group.provider, model, 'option', selected)}</span>
+                              {model.disabledReason && <small className={css.reason}>{model.disabledReason}</small>}
                             </span>
                             <span className={css.check}>
                               {pending?.provider === group.id && pending.model === model.id

@@ -463,6 +463,24 @@ describe('compact configuration and defaults', () => {
     })
   })
 
+  it.each(['school:default', 'school:3aafbb7a-5d7d-43ae-863d-44946eaa3da0'])(
+    'fits the regional model %s in its 32K window without changing other providers',
+    (model) => {
+      const target = { provider: 'yunsun', model }
+      const policy = resolveTargetPolicy(resolveConfig({}), target)
+      expect(resolveCompactSpec(policy, 32_768, 8_192)).toMatchObject({
+        thresholdTokens: 16_384, maxTokens: 8_192,
+      })
+      expect(resolveTargetPolicy(resolveConfig({}), { provider: 'other', model }).headroomTokens).toBe(65_536)
+      expect(resolveTargetPolicy(resolveConfig({}), { ...target, model: 'deepseek-flash' }).maxTokens).toBe(65_536)
+      expect(resolveTargetPolicy(resolveConfig({ headroomTokens: 4_096, maxTokens: 1_024 }), target))
+        .toMatchObject({ headroomTokens: 4_096, maxTokens: 1_024 })
+      expect(resolveTargetPolicy(resolveConfig({
+        modelPolicies: [{ ...target, headroomTokens: 12_288, maxTokens: 4_096 }],
+      }), target)).toMatchObject({ headroomTokens: 12_288, maxTokens: 4_096 })
+    },
+  )
+
   it.each([500, 501])('rejects headroom %i that exhausts the remaining capacity', (headroomTokens) => {
     const policy = resolveTargetPolicy(resolveConfig({ headroomTokens }), { provider: MODEL, model: MODEL })
     expect(() => resolveCompactSpec(policy, 1_000, 500))

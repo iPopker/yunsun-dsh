@@ -53,6 +53,7 @@ function optionsOf(directory: ModelDirectoryState, t: TranslateNS<'model'>): Sel
   for (const group of orderModelProviders(directory.groups)) {
     const name = group.id === 'deepseek-account' ? t('provider.account') : group.name
     for (const model of group.models) {
+      if (model.available === false) continue
       rows.push({
         id: rowId(group.id, model.id),
         label: model.name,
@@ -84,7 +85,7 @@ function optionsOf(directory: ModelDirectoryState, t: TranslateNS<'model'>): Sel
 function selectionOf(state: ModelDirectoryState, id: string): ModelSelection | undefined {
   for (const group of state.groups) {
     for (const model of group.models) {
-      if (rowId(group.id, model.id) !== id) continue
+      if (model.available === false || rowId(group.id, model.id) !== id) continue
       const sameRoute = state.current?.provider === group.id && state.current.model === model.id
       const reasoningEffort = sameRoute
         ? state.current?.reasoningEffort ?? model.reasoning?.defaultEffort

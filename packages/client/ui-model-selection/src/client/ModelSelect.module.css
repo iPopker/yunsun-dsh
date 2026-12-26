@@ -287,9 +287,16 @@
   background: transparent;
 }
 
+.trigger[data-unavailable],
 .option:disabled {
   color: var(--dsw-alias-label-dimmed);
   cursor: default;
+}
+
+.reason {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 16px;
 }
 
 .optionCopy {

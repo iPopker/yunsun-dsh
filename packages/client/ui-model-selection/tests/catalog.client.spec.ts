@@ -16,6 +16,21 @@ function directory(models: () => Promise<unknown>): ModelCatalogDirectory {
 }
 
 describe('ModelCatalogDirectory', () => {
+  it('refreshes account permissions on menu reads and clears stale options on failure', async () => {
+    const subject = directory(async () => ({ ok: true, value: catalog('base') }))
+    const options = [{ id: 'school:1', name: 'School', available: true }]
+    const load = vi.fn().mockResolvedValueOnce(options)
+      .mockResolvedValueOnce([{ ...options[0], available: false }])
+      .mockRejectedValueOnce(new Error('offline'))
+    const dispose = subject.registerAccount('fixture', load)
+    expect((await subject.load()).groups[0]?.models).toEqual(options)
+    expect((await subject.load(true)).groups[0]?.models[0]).toMatchObject({ available: false })
+    await expect(subject.load(true)).rejects.toThrow('offline')
+    expect(subject.store.getSnapshot().value).toBeNull()
+    dispose()
+    expect((await subject.load()).groups[0]?.models[0]?.id).toBe('base')
+  })
+
   it('shares one failing request, exposes the RPC error, and permits a retry', async () => {
     const models = vi.fn()
       .mockResolvedValueOnce({

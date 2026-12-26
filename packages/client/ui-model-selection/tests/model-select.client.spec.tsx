@@ -86,6 +86,30 @@ beforeEach(() => {
 
 afterEach(cleanup)
 
+it('searches a small managed catalog and never submits a disabled result', async () => {
+  const select = vi.fn(async () => ({ ok: true as const, value: undefined }))
+  const directory = createSnapshotStore(state({
+    current: { provider: 'gateway', model: 'school:1' },
+    groups: [{ id: 'gateway', name: 'Gateway', models: [
+      { id: 'platform', name: 'Platform', available: false, disabledReason: 'Set a personal API key' },
+      { id: 'school:1', name: 'School model', available: true },
+    ] }],
+  }))
+  render(<ModelSelect {...responsiveHooks()} available locked={false} directory={directory} load={vi.fn()}
+    select={select} t={t} resolveText={resolveText} renderSlot={renderLabel} />)
+  fireEvent.click(screen.getByRole('button'))
+  fireEvent.click(screen.getByRole('menuitem'))
+  const search = screen.getByRole('searchbox')
+  fireEvent.change(search, { target: { value: 'platform' } })
+  expect(screen.getByRole('menuitemradio').hasAttribute('disabled')).toBe(true)
+  expect(screen.getByText('Set a personal API key')).toBeTruthy()
+  fireEvent.keyDown(search, { key: 'Enter' })
+  fireEvent.click(screen.getByRole('menuitemradio'))
+  expect(select).not.toHaveBeenCalled()
+  act(() => { directory.update((snapshot) => { snapshot.current = { provider: 'gateway', model: 'platform' } }) })
+  await waitFor(() => { expect(select).toHaveBeenCalledWith({ provider: 'gateway', model: 'school:1' }) })
+})
+
 describe('ModelSelect label slot', () => {
   it('distinguishes identical model names and ids by provider across all placements and restores labels on unload', async () => {
     const runtime = await SlotTestRuntime.create()

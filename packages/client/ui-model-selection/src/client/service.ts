@@ -18,7 +18,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { WeakMapWithValues } from '@deepseek-ai/dsh-util-values'
-import { ModelCatalogDirectory } from './catalog.ts'
+import { ModelCatalogDirectory, type AccountModel } from './catalog.ts'
 import { ModelDirectory } from './directory.ts'
 
 declare module '@deepseek-ai/cordis' {
@@ -56,6 +56,21 @@ export class ModelDirectoryResolver extends Service {
     ctx.remote.$on('settings/document-updated', () => { this.catalog.refresh() })
     ctx.remote.$on('credentials/record-updated', () => { this.catalog.refresh() })
     ctx.remote.$on('credentials/reference-updated', () => { this.catalog.refresh() })
+  }
+
+  /**
+   * Attach the signed-in account's models to an existing Host provider.
+   * @param provider - provider ID.
+   * @param load - fetch model names and permissions.
+   * @returns the registration disposer.
+   */
+  registerAccount(provider: string, load: () => Promise<AccountModel[]>): () => void {
+    return this.catalog.registerAccount(provider, load)
+  }
+
+  /** Forget the previous account or API channel and reload. */
+  resetAccount(): void {
+    this.catalog.resetGeneration()
   }
 
   /**

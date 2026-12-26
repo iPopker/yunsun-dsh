@@ -122,17 +122,20 @@ export function resolveTargetPolicy(
   const override = config.modelPolicies.find(policy => (
     policy.provider === target.provider && policy.model === target.model
   ))
+  // Regional gateway routes have a 32K context and an 8K completion cap.
+  // Apply the cap only to inherited budgets, preserving exact model policies.
+  const inheritedCap = target.provider === 'yunsun' && target.model.startsWith('school:') ? 8_192 : Infinity
   const inheritedRetention: ResolvedRetention = config.retainTokens === undefined
     ? { retainRatio: config.retainRatio }
     : { retainTokens: config.retainTokens }
   return deepFreeze({
     target: { provider: target.provider, model: target.model },
     thresholdRatio: override?.thresholdRatio ?? config.thresholdRatio,
-    headroomTokens: override?.headroomTokens ?? config.headroomTokens,
+    headroomTokens: override?.headroomTokens ?? Math.min(config.headroomTokens, inheritedCap),
     ...resolveRetention(override ?? {}, inheritedRetention),
     summarizationProvider: override?.summarizationProvider ?? config.summarizationProvider,
     summarizationModel: override?.summarizationModel ?? config.summarizationModel,
-    maxTokens: override?.maxTokens ?? config.maxTokens,
+    maxTokens: override?.maxTokens ?? Math.min(config.maxTokens, inheritedCap),
     compactionRetries: override?.compactionRetries ?? config.compactionRetries,
     maxOverflowRetries: override?.maxOverflowRetries ?? config.maxOverflowRetries,
   })

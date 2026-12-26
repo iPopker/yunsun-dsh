@@ -9,13 +9,13 @@ import type { TrackProductEvent } from '@deepseek-ai/dsh-client-product-analytic
 import type {
   ModelSelection, SessionSelectModelValue,
 } from '@deepseek-ai/dsh-api-remotes/client'
-import type { ModelCatalogFailure, ModelProviderGroup } from '@deepseek-ai/dsh-api-settings-controller/types'
+import type { ModelCatalogFailure } from '@deepseek-ai/dsh-api-settings-controller/types'
 import type { SubagentAddress } from '@deepseek-ai/dsh-subagent/client'
 import type { SessionId } from '@deepseek-ai/dsh-api-remotes/client'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { ObservableSnapshot, SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { ModelCatalogDirectory } from './catalog.ts'
+import type { DirectoryGroup, ModelCatalogDirectory } from './catalog.ts'
 
 /** Directory snapshot both entries render from. */
 export interface ModelDirectoryState {
@@ -26,7 +26,7 @@ export interface ModelDirectoryState {
   /** Whether the current selection is present in the available catalog; null while unresolved. */
   routable: boolean | null
   /** Successfully loaded provider groups (last good load). */
-  groups: readonly ModelProviderGroup[]
+  groups: readonly DirectoryGroup[]
   /** Provider-local failures from the last load; usable groups stay usable. */
   failures: readonly ModelCatalogFailure[]
   /** Lifecycle of the in-flight operation. */
@@ -90,7 +90,7 @@ export class ModelDirectory {
    */
   async load(): Promise<ModelDirectoryState> {
     this.assertAvailable()
-    await this.catalog.load()
+    await this.catalog.load(true)
     this.syncInputs()
     return this.store.getSnapshot()
   }
@@ -187,8 +187,9 @@ export class ModelDirectory {
       return
     }
     const selection = projected.next ?? defaultSelection
-    const routable = selection !== undefined && catalog.value.groups.some(group => group.id === selection.provider
-      && group.models.some(model => model.id === selection.model))
+    const groups: readonly DirectoryGroup[] = catalog.value.groups
+    const routable = selection !== undefined && groups.some(group => group.id === selection.provider
+      && group.models.some(model => model.id === selection.model && model.available !== false))
     this.store.set({
       current: selection ?? null,
       ...retainedEffort === undefined ? {} : { retainedEffort },
