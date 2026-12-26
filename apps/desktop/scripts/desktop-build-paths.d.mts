@@ -67,7 +67,7 @@ export function preparedElectronExecutable(directory: string, platform: 'darwin'
  * @param target Desktop build target.
  * @returns Paths used to smoke the assembled application.
  */
-export function unpackedDesktopPaths(artifacts: string, target: DesktopBuildTarget): { executable: string, resources: string }
+export function unpackedDesktopPaths(artifacts: string, target: DesktopBuildTarget, productName?: string): { executable: string, resources: string }
 
 /**
  * Resolve the paths owned by the target selected in a packaging environment.
