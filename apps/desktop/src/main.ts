@@ -457,6 +457,8 @@ async function main(): Promise<void> {
     if (failure?.status === 'rejected') throw failure.reason
   }
   let enteredWorkspace = false
+  // [yunsun] P1：启动期间提前显示、停在网页加载页的主窗口；进入工作区时不再 show，关掉或最小化后不弹回。
+  let loadingWindow: BrowserWindow | undefined
   // NSIS passes --updated when it launches the application after installation.
   let raiseAfterUpdate = process.platform === 'win32' && process.argv.includes('--updated')
   let shellInstallerOwnsQuit = false
@@ -574,6 +576,8 @@ async function main(): Promise<void> {
         ...hostEnvironment,
         DSH_CLIENT_VERSION: desktopClientVersion(),
         DSH_YUNSUN_CREATOR_WINDOW: yunsunBrandEnabled() ? '1' : undefined,
+        // [yunsun] ADR 0058：错误上报插件从这里读壳写的崩溃报告。
+        YUNSUN_CRASH_REPORT_DIR: app.getPath('logs'),
       },
       primaryRuntime,
       packageManager: resources,
@@ -742,9 +746,23 @@ async function main(): Promise<void> {
     finally { await Promise.all([operationJournal?.drain(500), reports]) }
   }
 
+  // [yunsun] P1：Host 启动可能很久，加载页画好就显示主窗口。
+  const showLoadingWindow = (): void => {
+    const window = mainWindow
+    if (!yunsunBrandEnabled() || quitting || recovery.active || window === undefined || window.isDestroyed()) return
+    window.show()
+    loadingWindow = window
+    if (raiseAfterUpdate) {
+      raiseAfterUpdate = false
+      window.moveTop()
+      window.focus()
+    }
+  }
+
   const reconcileBackend = (): Promise<void> => {
     startup ??= (async () => {
       await navigateMain(applicationUrl)
+      showLoadingWindow()
       await backend.start(async () => {
         await Promise.all([manager.applyRelease(), prepareHostEnvironment()])
       })
@@ -1519,8 +1537,12 @@ async function main(): Promise<void> {
     await navigateMain(applicationUrl)
     if (isQuitting() || recovery.active || window.isDestroyed()) return
     if (process.platform === 'win32') window.setBackgroundColor(chromeFallbackFill())
-    if (activate) window.show()
-    else window.showInactive()
+    // [yunsun] P1：加载中已经显示过的窗口保持用户当前的状态（含已关掉、已最小化）。
+    if (window !== loadingWindow) {
+      if (activate) window.show()
+      else window.showInactive()
+    }
+    loadingWindow = undefined
     const wasInWorkspace = enteredWorkspace
     enteredWorkspace = true
     if (!wasInWorkspace) refreshApplicationMenu()
@@ -1627,7 +1649,8 @@ async function main(): Promise<void> {
       return
     }
     // Startup and sign-out select the visible window before activation may reveal the workspace.
-    if (window === mainWindow && !enteredWorkspace) return
+    // [yunsun] P1：已经显示的加载窗口可以恢复和前置。
+    if (window === mainWindow && !enteredWorkspace && window !== loadingWindow) return
     if (window.isMinimized()) window.restore()
     window.show()
     window.focus()
@@ -1689,6 +1712,8 @@ async function main(): Promise<void> {
       if (quitting || shellInstallerOwnsQuit) return
       if (approved) { finishQuit(); return }
       // A quit that started from closing the welcome window destroyed it; a cancelled quit needs it back.
+      // [yunsun] P1：品牌下没有欢迎窗口，取消退出后把加载窗口带回前台。
+      if (yunsunBrandEnabled() && !enteredWorkspace) { focusPrimaryWindow(); return }
       if (!enteredWorkspace && !recovery.active) void showWelcome().catch((error: unknown) => { reportFatal(error, 'main') })
     }).catch((error: unknown) => { console.error(error); if (!quitting && !shellInstallerOwnsQuit) finishQuit() })
   })

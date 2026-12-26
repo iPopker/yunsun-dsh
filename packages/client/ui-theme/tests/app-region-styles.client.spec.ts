@@ -120,6 +120,9 @@ const CHROME_ROWS: readonly ChromeRow[] = [
   },
 ]
 
+/** [yunsun] P1：启动加载页的 Windows 标题行；主界面挂载前没有 frame 的 caption row。 */
+const YUNSUN_BOOT_SHEET = 'client/web/src/yunsun-boot-page.module.css'
+
 /**
  * Whether a rule declares a window drag region. Matches the prefixed and
  * unprefixed property and tolerates `!important`, so a creative spelling cannot
@@ -238,7 +241,7 @@ describe('window drag-region ownership', () => {
     expect(dragSelectors('.a { app-region: no-drag !important; }')).toEqual([])
   })
 
-  it('declares the window drag surface in exactly two places', () => {
+  it('declares the window drag surface only in the known places', () => {
     // Rows mark themselves instead of each sheet declaring its own drag, so the
     // tree holds one darwin rule — the mark rule in the shell sheet — plus the
     // Windows caption row, which is that platform's own chrome. A third
@@ -246,6 +249,8 @@ describe('window drag-region ownership', () => {
     expect(dragOwners()).toEqual([
       { file: WINDOWS_CAPTION, selectors: [WINDOWS_CAPTION_SELECTOR] },
       { file: SHELL_SHEET, selectors: [SHELL_DRAG_SELECTOR] },
+      // [yunsun] P1：加载页被渲染器替换后这条规则不再匹配任何元素。
+      { file: YUNSUN_BOOT_SHEET, selectors: [':global([data-windows-titlebar]) .dragRow'] },
     ])
   })
 

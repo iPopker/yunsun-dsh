@@ -1,0 +1,153 @@
+/* [yunsun] P1 启动加载页。主题插件到达前按系统深浅色，到达后以主题为准；底色与 boot-theme 一致。 */
+
+.page {
+  --yunsun-boot-bg: #fff;
+  --yunsun-boot-label-primary: #0f1115;
+  --yunsun-boot-label-secondary: #61666b;
+  --yunsun-boot-track: rgb(0 0 0 / 8%);
+
+  position: relative;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  background: var(--dsw-alias-bg-base, var(--dsh-boot-bg, var(--yunsun-boot-bg)));
+}
+
+@media (prefers-color-scheme: dark) {
+  :global(html:not([data-ds-theme-source])) .page {
+    --yunsun-boot-bg: #151517;
+    --yunsun-boot-label-primary: #f9fafb;
+    --yunsun-boot-label-secondary: #cfd3d6;
+    --yunsun-boot-track: rgb(255 255 255 / 12%);
+  }
+}
+
+:global(body[data-ds-dark-theme]) .page {
+  --yunsun-boot-bg: #151517;
+  --yunsun-boot-label-primary: #f9fafb;
+  --yunsun-boot-label-secondary: #cfd3d6;
+  --yunsun-boot-track: rgb(255 255 255 / 12%);
+}
+
+/* Windows 的窗口按钮颜色由 preload 从这两个主题变量读取；主题样式到达前给出可见的值。
+   :where 的优先级为零，主题自己的 body 声明总是胜出。 */
+:where(:global(html[data-windows-titlebar] body):has(.page)) {
+  --dsw-specific-sidebar-fill: #f9fafb;
+  --dsw-alias-label-primary: #0f1115;
+}
+
+@media (prefers-color-scheme: dark) {
+  :where(:global(html[data-windows-titlebar]:not([data-ds-theme-source]) body):has(.page)) {
+    --dsw-specific-sidebar-fill: #1b1b1c;
+    --dsw-alias-label-primary: #f9fafb;
+  }
+}
+
+:where(:global(html[data-windows-titlebar] body[data-ds-dark-theme]):has(.page)) {
+  --dsw-specific-sidebar-fill: #1b1b1c;
+  --dsw-alias-label-primary: #f9fafb;
+}
+
+.dragRow {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--dsh-windows-titlebar-height, 48px);
+}
+
+/* Windows 的标题行，写法同 ui-layout 的 caption row。 */
+:global([data-windows-titlebar]) .dragRow {
+  -webkit-app-region: drag;
+}
+
+.card {
+  width: min(320px, 80%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.icon,
+.icon svg {
+  width: 72px;
+  height: 72px;
+}
+
+.title {
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary, var(--yunsun-boot-label-primary));
+}
+
+.bar {
+  width: 100%;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--yunsun-boot-track);
+}
+
+.fill {
+  width: 0;
+  height: 100%;
+  border-radius: 2px;
+  background: #4f6bf5;
+  transition: width 0.2s ease-out;
+}
+
+.bar[data-indeterminate] .fill {
+  width: 40%;
+  animation: slide 1.4s ease-in-out infinite;
+}
+
+@keyframes slide {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fill {
+    transition: none;
+  }
+
+  .bar[data-indeterminate] .fill {
+    animation: none;
+    transform: translateX(75%);
+  }
+}
+
+.status {
+  min-height: 36px;
+  text-align: center;
+}
+
+.hint {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary, var(--yunsun-boot-label-secondary));
+}
+
+.failed {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.failedTitle {
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 600;
+  text-align: center;
+  color: var(--dsw-alias-label-primary, var(--yunsun-boot-label-primary));
+}
+
+.failedItem {
+  font-family: var(--ds-font-family-code, 'SF Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei');
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary, var(--yunsun-boot-label-secondary));
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

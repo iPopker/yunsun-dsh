@@ -3260,6 +3260,87 @@ describe('desktop main startup', () => {
     expect(harness.windows[0]!.show).not.toHaveBeenCalled()
   })
 
+  describe('[yunsun] P1 loading window', () => {
+    /** Import main under the brand and stop where the Host is still starting. */
+    async function loading(platform: 'win32' | 'darwin' = 'win32', args: readonly string[] = []) {
+      vi.stubEnv('DSH_PRODUCT_BRAND', 'yunsun')
+      vi.stubGlobal('process', { ...process, platform, argv: ['desktop', ...args] })
+      await import('../src/main.ts')
+      await harness.preparing.promise
+      await vi.advanceTimersByTimeAsync(0)
+      return harness.windows[0]!
+    }
+
+    async function ready() {
+      harness.prepared.resolve()
+      await harness.hostStarted.promise
+      harness.hosts[0]!.ready.resolve()
+      await Promise.resolve(invoke(DESKTOP_IPC.boot))
+    }
+
+    it.each(['win32', 'darwin'] as const)('shows the window on %s before the Host starts and only once', async (platform) => {
+      const window = await loading(platform)
+      expect(window.show).toHaveBeenCalledOnce()
+      expect(harness.hosts).toHaveLength(0)
+      await ready()
+      expect(window.show).toHaveBeenCalledOnce()
+      expect(applicationMenuItems().length).toBeGreaterThan(0)
+    })
+
+    it('raises an installer restart together with the loading window only', async () => {
+      const window = await loading('win32', ['--updated'])
+      expect(window.moveTop).toHaveBeenCalledOnce()
+      expect(window.focus).toHaveBeenCalledOnce()
+      await ready()
+      expect(window.moveTop).toHaveBeenCalledOnce()
+      expect(window.focus).toHaveBeenCalledOnce()
+    })
+
+    it.each(['win32', 'darwin'] as const)('does not bring back a window closed on %s during loading', async (platform) => {
+      const window = await loading(platform)
+      window.close()
+      expect(window.hide).toHaveBeenCalledOnce()
+      await ready()
+      expect(window.show).toHaveBeenCalledOnce()
+      harness.app.emit('second-instance')
+      expect(window.show).toHaveBeenCalledTimes(2)
+    })
+
+    it('leaves a window minimized during loading alone', async () => {
+      const window = await loading()
+      window.minimized = true
+      await ready()
+      expect(window.show).toHaveBeenCalledOnce()
+      expect(window.restore).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['second-instance', []],
+      ['activate', [{}, false]],
+      ['open-url', [{ preventDefault: () => {} }, 'dsh://open']],
+    ] as const)('restores and focuses the loading window on %s', async (event, args) => {
+      const window = await loading('darwin')
+      window.minimized = true
+      harness.app.emit(event, ...args)
+      expect(window.restore).toHaveBeenCalledOnce()
+      expect(window.show).toHaveBeenCalledTimes(2)
+      expect(window.focus).toHaveBeenCalledOnce()
+      await ready()
+      expect(window.show).toHaveBeenCalledTimes(2)
+    })
+
+    it('keeps the window hidden until the workspace without the brand', async () => {
+      await import('../src/main.ts')
+      await harness.preparing.promise
+      await vi.advanceTimersByTimeAsync(0)
+      const window = harness.windows[0]!
+      harness.app.emit('second-instance')
+      expect(window.show).not.toHaveBeenCalled()
+      await ready()
+      expect(window.show).toHaveBeenCalledOnce()
+    })
+  })
+
   it('waits for a pending child to exit on quit without late window navigation', async () => {
     await import('../src/main.ts')
     await harness.preparing.promise

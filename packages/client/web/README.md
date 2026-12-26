@@ -41,6 +41,8 @@ Boot runs in two stages: the module stage adopts the parser-loaded bootstrap bat
 
 The boot page uses plain DOM and local CSS, so bundle and plugin-activation failures remain visible: it shows one spinner node whose CSS arc grows as entries activate. The spinner and its animation phase persist until the full UI replaces the boot page. When a required plugin fails import or activation, the page names every inactive plugin with the reason (missing service, import failure, or activation error) and marks the required ones, instead of a blank page. An optional plugin's failure appears in one console warning and does not stop the application. The console contains the original import error.
 
+Under the desktop `yunsun` product brand, [`src/yunsun-boot-page.ts`](src/yunsun-boot-page.ts) replaces that page with the 云隼智教 icon and a progress bar: indeterminate until the roster size is known, then the count of activated entries, with a slow-start hint after ten seconds. Desktop shows the primary window while this page is loading.
+
 <a id="the-shared-module-table"></a>
 ### The shared module table
 
