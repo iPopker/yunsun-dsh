@@ -11,7 +11,7 @@ ManifestDPIAware true
 
 !macro customHeader
   !define /ifndef INSTALLER_STRINGS_FILE "${INSTALLER_BUILD_DIR}\strings.nsh"
-  !include "${INSTALLER_STRINGS_FILE}"
+  !include /CHARSET=UTF8 "${INSTALLER_STRINGS_FILE}"
   !ifdef BUILD_UNINSTALLER
     BrandingText " "
     SetFont "Segoe UI" 9

@@ -1,4 +1,6 @@
 // [yunsun] 品牌打包配置的测试。
+import { readFileSync } from 'node:fs'
+import { basename } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { createElectronBuilderConfig } from '../scripts/electron-builder-config.mjs'
 import { brandInstallerLocales, desktopArtifactStem, desktopProductName, resolveYunsunPackaging } from '../scripts/yunsun-packaging.mjs'
@@ -68,6 +70,24 @@ describe('brandInstallerLocales', () => {
 
 describe('createElectronBuilderConfig', () => {
   const base = { DSH_DESKTOP_UNSIGNED: '1', DSH_DESKTOP_TARGET_PLATFORM: 'darwin', DSH_DESKTOP_TARGET_ARCH: 'arm64', DSH_DESKTOP_APP_ID: 'com.example.upstream' }
+
+  it('Windows 品牌卸载保留共享数据，普通构建继续使用原有清理流程', () => {
+    const env = {
+      ...base, DSH_DESKTOP_TARGET_PLATFORM: 'win32', DSH_DESKTOP_TARGET_ARCH: 'x64',
+      DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN: 'https://policy.example.com',
+      DSH_DESKTOP_MANDATORY_UPDATE_CONFIG: JSON.stringify({ allowedAuthOrigins: ['https://login.example.com'] }),
+      DOWNLOAD_TEST_ORIGIN: 'https://desktop-updates.example.com', DOWNLOAD_TEST_RELEASE_ID: '0123456789abcdef0123456789abcdef',
+    }
+    const branded = createElectronBuilderConfig({ ...env, YUNSUN_DESKTOP_PRODUCT_NAME: '云隼智教', YUNSUN_DESKTOP_APP_ID: 'com.example.school' })
+    const upstream = createElectronBuilderConfig(env)
+    expect(basename(upstream.nsis.include)).toBe('installer.nsh')
+    expect(basename(branded.nsis.include)).toBe('yunsun-installer.nsh')
+    const entry = readFileSync(branded.nsis.include, 'utf8')
+    expect(entry).toMatch(/!define YUNSUN_KEEP_LOCAL_DATA\s+!include ".*\\installer\.nsh"/u)
+    const cleanup = readFileSync(new URL('../installer/uninstall.nsh', import.meta.url), 'utf8')
+    expect(cleanup).toMatch(/Function un\.CleanData\s+!ifdef YUNSUN_KEEP_LOCAL_DATA\s+Return\s+!endif/u)
+    expect(cleanup).toContain('Call un.RemoveData')
+  })
 
   it('品牌环境下使用云隼的 appId、产品名、产物前缀、图标和麦克风文案（不再要求 DSH_DESKTOP_APP_ID）', () => {
     const { DSH_DESKTOP_APP_ID: _ignored, ...withoutAppId } = base

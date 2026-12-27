@@ -74,6 +74,8 @@ describe('yunsun packaged config', () => {
       DSH_TELEMETRY_DISABLED: '1',
       DSH_TELEMETRY_MODE: 'DISABLED',
       MARKET_AUTO_UPDATE: '0',
+      MARKET_VISION_HOTFIX: '0',
+      MARKET_WORKBENCH_HOST_HOTFIX: '0',
     })
     const fresh: Record<string, string | undefined> = {}
     applyYunsunPackagedEnv(fresh, resources)
@@ -89,6 +91,18 @@ describe('yunsun packaged config', () => {
     const overrideMarketEnv: Record<string, string | undefined> = { YUNSUN_MARKET_BASE: 'http://127.0.0.1:8787' }
     applyYunsunPackagedEnv(overrideMarketEnv, withMarket)
     expect(overrideMarketEnv.YUNSUN_MARKET_BASE).toBe('http://127.0.0.1:8787')
+  })
+
+  it('配置市场地址时，旧热补丁空值按关闭处理，两个开关可独立显式启用', () => {
+    const resources = readYunsunPackagedResources(
+      resourcesDir(temporaryRoot(), { ...config, marketBaseUrl: 'https://market.example.test' }),
+    ) as YunsunPackagedResources
+    const vision = { MARKET_VISION_HOTFIX: '1', MARKET_WORKBENCH_HOST_HOTFIX: '' }
+    const workbench = { MARKET_VISION_HOTFIX: '', MARKET_WORKBENCH_HOST_HOTFIX: '1' }
+    applyYunsunPackagedEnv(vision, resources)
+    applyYunsunPackagedEnv(workbench, resources)
+    expect(vision).toMatchObject({ MARKET_VISION_HOTFIX: '1', MARKET_WORKBENCH_HOST_HOTFIX: '0' })
+    expect(workbench).toMatchObject({ MARKET_VISION_HOTFIX: '0', MARKET_WORKBENCH_HOST_HOTFIX: '1' })
   })
 
   it('已设 DSH_HOME 时不覆盖；默认落在 home 下的 .yunsun-edu', () => {

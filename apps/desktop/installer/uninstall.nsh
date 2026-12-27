@@ -1,4 +1,4 @@
-; Electron user data and updater downloads leave with the application; the Harness home is never touched.
+; Only upstream builds remove Electron data and updater downloads. Both builds preserve the Harness home.
 !include FileFunc.nsh
 Var UnTarget
 Var UnHome
@@ -115,6 +115,9 @@ Function un.RemoveData
 FunctionEnd
 
 Function un.CleanData
+  !ifdef YUNSUN_KEEP_LOCAL_DATA
+    Return
+  !endif
   ${If} ${isUpdated}
   ${OrIf} $UnDirectoryOnly == 1
     Return
