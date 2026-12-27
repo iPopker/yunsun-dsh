@@ -15,7 +15,7 @@ import {
   resolveDesktopAutoUpdateConfig,
 } from '@deepseek-ai/dsh-desktop-publisher/desktop-auto-update-environment.mjs'
 import { verifyMacOSAppUpdateConfig } from './macos-app-update-config.mjs'
-import { desktopProductName, yunsunUpdatesDisabledForPackaging } from './yunsun-packaging.mjs'
+import { desktopArtifactStem, desktopProductName, yunsunUpdatesDisabledForPackaging } from './yunsun-packaging.mjs'
 import { verifyMacOSNotarizedApplication, verifyMacOSSignature } from './verify-macos-signature.mjs'
 
 const execute = promisify(execFile)
@@ -115,7 +115,8 @@ export async function packageMacOSArtifacts(
     await verifyUpdateConfig(dmgApp)
     apple.verifySignature(zipApp, expected)
     apple.verifySignature(dmgApp, expected)
-    const base = `deepseek-harness-${version}-mac-${arch}`
+    // [yunsun] 品牌构建的产物名前缀和版本不同于上游，和 electron-builder 的 artifactName 保持一致。
+    const base = `${desktopArtifactStem(environment, version)}-mac-${arch}`
     const artifacts = [
       [dmgOutput, `${base}.dmg`],
       [zipOutput, `${base}.zip`],

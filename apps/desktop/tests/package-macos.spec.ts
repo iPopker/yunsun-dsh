@@ -193,6 +193,36 @@ describe('parallel macOS artifacts', () => {
     } finally { await rm(f.root, { recursive: true, force: true }) }
   })
 
+  // [yunsun] 品牌构建：产物名用云隼前缀和版本，没有更新配置，也没有更新元数据文件。
+  it.each([
+    ['3.0.0', 'yunsun-edu-3.0.0-mac-arm64'],
+    [undefined, 'yunsun-edu-1.2.3-alpha.1-mac-arm64'],
+  ])('promotes branded artifacts without update metadata when YUNSUN_DESKTOP_VERSION is %s', async (yunsunVersion, base) => {
+    const f = await fixture()
+    try {
+      const brandedApp = join(dirname(f.appPath), '云隼智教.app')
+      await mkdir(brandedApp)
+      await writeFile(join(brandedApp, 'payload'), 'signed content')
+      await rm(f.appPath, { recursive: true })
+      const { DOWNLOAD_TEST_ORIGIN: _origin, DOWNLOAD_TEST_RELEASE_ID: _release, ...signing } = environment
+      await packageMacOSArtifacts({
+        ...f.request,
+        environment: {
+          ...signing, YUNSUN_DESKTOP_PRODUCT_NAME: '云隼智教',
+          ...(yunsunVersion === undefined ? {} : { YUNSUN_DESKTOP_VERSION: yunsunVersion }),
+        },
+      }, async (artifact) => {
+        await mkdir(artifact.output, { recursive: true })
+        await writeFile(join(artifact.output, `${base}.${artifact.format}`), artifact.format)
+        if (artifact.format === 'zip') await writeFile(join(artifact.output, `${base}.zip.blockmap`), 'blockmap')
+      }, f.apple)
+      expect((await readdir(f.request.artifactsRoot)).sort())
+        .toEqual([`${base}.dmg`, `${base}.zip`, `${base}.zip.blockmap`, 'mac-arm64'].sort())
+      expect(await readFile(join(brandedApp, 'ticket'), 'utf8')).toBe('accepted')
+      expect(await readdir(f.root)).toEqual(['artifacts'])
+    } finally { await rm(f.root, { recursive: true, force: true }) }
+  })
+
   it('passes the actual App and isolated output directory to each single-target builder', () => {
     const target = resolveDesktopPackageTarget('mac-arm64', 'darwin', 'arm64')
     for (const format of ['zip', 'dmg'] as const) {
