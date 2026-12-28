@@ -1,0 +1,19 @@
+/* [yunsun] 尺寸与上游 .runningIcon 一致，避免等待行高度变化。 */
+.mark {
+  display: inline-flex;
+  flex: none;
+  width: calc(14px + var(--dsh-content-font-delta, 0px));
+  height: calc(14px + var(--dsh-content-font-delta, 0px));
+  contain: strict;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mark {
+    animation: yunsun-running-pulse 1.6s ease-in-out infinite;
+    will-change: opacity;
+  }
+}
+
+@keyframes yunsun-running-pulse {
+  50% { opacity: 0.35; }
+}

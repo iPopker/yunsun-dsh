@@ -27,6 +27,13 @@ describe('yunsun brand text', () => {
     expect(yunsunBrandText('配置 DeepSeek 官方模型')).toBe('配置 DeepSeek 官方模型')
   })
 
+  it('等待提示不出现「深度求索」', () => {
+    expect(yunsunBrandText('深度求索中')).toBe('深度求索中')
+    brandFlag.__DSH_PRODUCT_BRAND__ = 'yunsun'
+    expect(yunsunBrandText('深度求索中')).toBe('正在思考')
+    expect(yunsunBrandText('深度求索中，用时 24秒 ···')).toBe('正在思考，用时 24秒 ···')
+  })
+
   it('侧栏版本位的内部代号 DSH 也换成产品名', () => {
     brandFlag.__DSH_PRODUCT_BRAND__ = 'yunsun'
     expect(yunsunBrandText('DSH 本地构建')).toBe(`${YUNSUN_PRODUCT_NAME}本地构建`)
