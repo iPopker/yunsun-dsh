@@ -21,7 +21,7 @@ import type { SessionSelectModelRequest } from '@deepseek-ai/dsh-api-session-con
 import type { ModelSelectionProjection } from '@deepseek-ai/dsh-agent/types'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ReasoningEffortId } from '@deepseek-ai/dsh-llm/types'
-import type { CommandContribution, PopupSelectSpec, SelectOption } from '@deepseek-ai/dsh-client-ui-commands/client'
+import type { CommandContribution, PopupSelectSpec, SelectOption } from '@deepseek-ai/dsh-client-commands/client'
 import type { SubagentAddress, SubagentSelectModelRequest } from '@deepseek-ai/dsh-subagent/client'
 import type { ModelSelectInjected } from '../src/client/slots.ts'
 import { apply, inject } from '../src/client/index.ts'
@@ -131,9 +131,9 @@ async function bench(locale: 'zh' | 'en' = 'zh') {
     },
   }
   const remote = Object.assign(new TestRemote(ctx), { session: sessionRemote, subagents: subagentRemote, models: modelsRemote })
-  ctx.reflect.provide('remote.models', modelsRemote)
-  ctx.reflect.provide('remote.session', sessionRemote)
-  ctx.reflect.provide('remote.subagents', subagentRemote)
+  ctx.reflect.provide('remote:models', modelsRemote)
+  ctx.reflect.provide('remote:session', sessionRemote)
+  ctx.reflect.provide('remote:subagents', subagentRemote)
   const blocks = new Map<SessionId, { reason: string } | undefined>()
   ctx.provide('conversation', {
     blocks: {
@@ -250,6 +250,56 @@ describe('ui-model-selection dual entry', () => {
     })
   })
 
+  it('refreshes the shared catalog when plugins change their task declarations', async () => {
+    const b = await bench()
+    const state = b.ctx.modelDirectories.catalogState
+    const initial = await b.ctx.modelDirectories.readCatalog()
+    expect(initial.status).toBe('ready')
+    expect(b.calls.models).toBe(1)
+    b.remote.emit('auxiliary-model/changed', [])
+    const changed = await b.ctx.modelDirectories.readCatalog()
+    expect(changed.value).not.toBe(initial.value)
+    expect(changed).toBe(state.getSnapshot())
+    expect(b.calls.models).toBe(2)
+    await b.ctx.modelDirectories.refreshCatalog()
+    expect(state.getSnapshot().value).not.toBe(changed.value)
+    expect(b.calls.models).toBe(3)
+  })
+
+  it('[yunsun] shares account permissions with settings and offers only available models there', async () => {
+    const b = await bench('en')
+    try {
+      const directories = b.ctx.modelDirectories
+      const provider = GROUPS[0]!.id
+      let allowed = true
+      const load = vi.fn(async () => [
+        { id: 'platform', name: 'Platform', available: false, disabledReason: 'Set a personal API key' },
+        { id: 'school:1', name: 'School', available: allowed },
+      ])
+      const dispose = directories.registerAccount(provider, load)
+      const offered = async () => {
+        const { value } = await directories.readCatalog()
+        return directories.pickerGroups(value!.groups).find(group => group.id === provider)?.models.map(model => model.id)
+      }
+      expect(await offered()).toEqual(['school:1'])
+      // The shared catalog keeps the unavailable model so the composer can explain it.
+      expect(directories.catalogState.getSnapshot().value?.groups.find(group => group.id === provider)?.models).toHaveLength(2)
+      allowed = false
+      await directories.refreshCatalog()
+      expect(await offered()).toBeUndefined()
+      allowed = true
+      directories.resetAccount()
+      expect(await offered()).toEqual(['school:1'])
+      load.mockRejectedValueOnce(new Error('offline'))
+      await directories.refreshCatalog()
+      expect(directories.catalogState.getSnapshot()).toMatchObject({ value: null, status: 'error', error: 'offline' })
+      dispose()
+      expect(await offered()).toEqual(GROUPS[0]!.models.map(model => model.id))
+    } finally {
+      await b.ctx.fiber.dispose()
+    }
+  })
+
   it('registers the /model contribution and the composer model seat', async () => {
     const b = await bench()
     expect(b.contribution().name).toBe('model')
@@ -347,6 +397,9 @@ describe('ui-model-selection dual entry', () => {
       b.mint('s1')
       const options = await b.popup().options(projection('s1'), new AbortController().signal)
       expect(options[0]?.group?.label).toBe(locale === 'zh' ? 'DeepSeek 账号' : 'DeepSeek Account')
+      const groups = b.ctx.modelDirectories.pickerGroups(b.ctx.modelDirectories.catalogState.getSnapshot().value!.groups)
+      expect(groups[0]?.name).toBe(options[0]?.group?.label)
+      expect(groups[0]?.models).toEqual(GROUPS[0]!.models)
     } finally {
       await b.ctx.fiber.dispose()
     }

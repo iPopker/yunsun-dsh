@@ -1,7 +1,8 @@
 // [yunsun] 品牌打包配置的测试。
 import { readFileSync } from 'node:fs'
-import { basename } from 'node:path'
+import { basename, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { unpackedDesktopPaths } from '../scripts/desktop-build-paths.mjs'
 import { createElectronBuilderConfig } from '../scripts/electron-builder-config.mjs'
 import { brandInstallerLocales, desktopArtifactStem, desktopProductName, resolveYunsunPackaging } from '../scripts/yunsun-packaging.mjs'
 
@@ -106,8 +107,17 @@ describe('createElectronBuilderConfig', () => {
     const config = createElectronBuilderConfig({ ...base, YUNSUN_DESKTOP_PRODUCT_NAME: '云隼智教', YUNSUN_DESKTOP_VERSION: '3.0.0' }, 'darwin', 'arm64')
     expect(config.extraMetadata.version).toBe('3.0.0')
     // package-target.ts 总会把 DSH_DESKTOP_BUILD_VERSION 设成上游构建版本，品牌版本仍然生效。
-    const withBuildVersion = createElectronBuilderConfig({ ...base, YUNSUN_DESKTOP_PRODUCT_NAME: '云隼智教', YUNSUN_DESKTOP_VERSION: '3.0.0', DSH_DESKTOP_BUILD_VERSION: '0.3.0-rc.5' }, 'darwin', 'arm64')
+    // 构建版本必须延伸自 package.json 的版本，从那里读，跟上游版本时不用改。
+    const { version: buildVersion } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }
+    const withBuildVersion = createElectronBuilderConfig({ ...base, YUNSUN_DESKTOP_PRODUCT_NAME: '云隼智教', YUNSUN_DESKTOP_VERSION: '3.0.0', DSH_DESKTOP_BUILD_VERSION: buildVersion }, 'darwin', 'arm64')
     expect(withBuildVersion.extraMetadata.version).toBe('3.0.0')
+  })
+
+  it('打包后的应用路径跟随品牌名，含 win-arm64；Linux 可执行文件名不变', () => {
+    expect(unpackedDesktopPaths('out', 'win-arm64', '云隼智教').executable).toBe(join('out', 'win-arm64-unpacked', '云隼智教.exe'))
+    expect(unpackedDesktopPaths('out', 'win-x64', '云隼智教').executable).toBe(join('out', 'win-unpacked', '云隼智教.exe'))
+    expect(unpackedDesktopPaths('out', 'mac-arm64', '云隼智教').executable).toBe(join('out', 'mac-arm64', '云隼智教.app', 'Contents', 'MacOS', '云隼智教'))
+    expect(unpackedDesktopPaths('out', 'linux-x64', '云隼智教').executable).toBe(join('out', 'linux-unpacked', 'deepseek-harness'))
   })
 
   it('不设品牌环境变量时保持上游原值', () => {

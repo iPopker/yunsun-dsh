@@ -29,6 +29,18 @@ describe('yunsun hero', () => {
     expect(enView.queryByText('Preview')).toBeNull()
   })
 
+  it('品牌模式：独立首页的账号问候语不替换品牌标题', () => {
+    const greeting = ((key: string, _owner: object, opts?: { fallback?: unknown }) =>
+      key === 'conversation.hero.headline' ? '早上好' : opts?.fallback ?? null) as never
+    const upstream = render(<HeroShell t={makeTranslate(zh, commonZh)} renderSlot={greeting} standalone />)
+    expect(upstream.getByText('早上好')).toBeTruthy()
+    upstream.unmount()
+    brandFlag.__DSH_PRODUCT_BRAND__ = 'yunsun'
+    const branded = render(<HeroShell t={makeTranslate(zh, commonZh)} renderSlot={greeting} standalone />)
+    expect(branded.getByText('今天想备什么课？')).toBeTruthy()
+    expect(branded.queryByText('早上好')).toBeNull()
+  })
+
   it('未设品牌标记：保持上游文案和预览版标签', () => {
     const view = render(<HeroShell t={makeTranslate(zh, commonZh)} renderSlot={renderSlot} />)
     expect(view.getByText('探索未至之境')).toBeTruthy()
