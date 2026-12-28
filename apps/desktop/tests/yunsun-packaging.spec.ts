@@ -18,6 +18,7 @@ describe('resolveYunsunPackaging', () => {
     expect(result?.icons.macos).toMatch(/resources[\\/]yunsun[\\/]icon-macos\.png$/u)
     expect(result?.icons.windows).toMatch(/resources[\\/]yunsun[\\/]icon-windows\.png$/u)
     expect(result?.icons.tray).toMatch(/resources[\\/]yunsun[\\/]tray-windows\.ico$/u)
+    expect(result?.installerAssets).toMatch(/resources[\\/]yunsun[\\/]installer$/u)
     expect(desktopProductName({ YUNSUN_DESKTOP_PRODUCT_NAME: '云隼智教' })).toBe('云隼智教')
   })
 

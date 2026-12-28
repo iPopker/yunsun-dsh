@@ -105,11 +105,27 @@ export class DesktopProjectManager {
     const run = promisify(execFile)
     const runPnpm: RunPnpm = async (args, cwd) => {
       const path = [nodeBin, process.env.PATH].filter(Boolean).join(delimiter)
-      try {
-        await run(node, [pnpm, ...args], { cwd, timeout: 120_000, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', PATH: path } })
-      } catch (error) {
+      const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1', PATH: path }
+      const formatFailure = (error: unknown): string => {
         const detail = error as { stderr?: string; stdout?: string; message: string }
-        throw new Error(`yunsun preinstall: pnpm ${args.join(' ')} 失败：${detail.stderr ?? detail.stdout ?? detail.message}`)
+        return [detail.stderr, detail.stdout].map(part => part?.trim()).filter(Boolean).join('\n') || detail.message
+      }
+      try {
+        await run(node, [pnpm, ...args], { cwd, timeout: 120_000, env })
+      } catch (error) {
+        const firstOutput = formatFailure(error)
+        // Profile 里装过外部第三方插件（如 GitHub 依赖）且离线缓存缺失时，--offline 会整包失败；
+        // 回退为 --prefer-offline，保留本地包优先同时允许补拉缺失的第三方依赖。
+        if (args.includes('--offline') && firstOutput.includes('ERR_PNPM_NO_OFFLINE_TARBALL')) {
+          const fallbackArgs = args.map(arg => arg === '--offline' ? '--prefer-offline' : arg)
+          try {
+            await run(node, [pnpm, ...fallbackArgs], { cwd, timeout: 120_000, env })
+            return
+          } catch (fallbackError) {
+            throw new Error(`yunsun preinstall: pnpm ${fallbackArgs.join(' ')} 失败：${formatFailure(fallbackError)}`)
+          }
+        }
+        throw new Error(`yunsun preinstall: pnpm ${args.join(' ')} 失败：${firstOutput}`)
       }
     }
     await this.withLock(async () => {

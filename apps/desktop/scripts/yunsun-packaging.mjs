@@ -16,7 +16,7 @@ const VERSION_PATTERN = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9
  * bundled runtime keeps verifying against the upstream product version in package.json. It takes
  * precedence over DSH_DESKTOP_BUILD_VERSION, which package-target.ts always sets to the upstream build version.
  * @param {NodeJS.ProcessEnv} env - Packaging environment.
- * @returns {{ productName: string, appId: string, version: string | undefined, artifactPrefix: string, icons: { macos: string, windows: string, tray: string } } | undefined}
+ * @returns {{ productName: string, appId: string, version: string | undefined, artifactPrefix: string, icons: { macos: string, windows: string, tray: string }, installerAssets: string } | undefined}
  *   Branded settings, or undefined when YUNSUN_DESKTOP_PRODUCT_NAME is unset or blank (upstream build).
  */
 export function resolveYunsunPackaging(env) {
@@ -38,6 +38,7 @@ export function resolveYunsunPackaging(env) {
       windows: fileURLToPath(new URL('../resources/yunsun/icon-windows.png', import.meta.url)),
       tray: fileURLToPath(new URL('../resources/yunsun/tray-windows.ico', import.meta.url)),
     },
+    installerAssets: fileURLToPath(new URL('../resources/yunsun/installer', import.meta.url)),
   }
 }
 

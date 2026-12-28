@@ -19,6 +19,7 @@ export interface YunsunPackaging {
   version: string | undefined
   artifactPrefix: string
   icons: YunsunPackagingIcons
+  installerAssets: string
 }
 
 /**
