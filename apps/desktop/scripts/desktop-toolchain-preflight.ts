@@ -46,15 +46,21 @@ async function probeTar(): Promise<string | undefined> {
   }
 }
 
-async function probeWindowsInstallerToolchain(environment: NodeJS.ProcessEnv): Promise<DesktopToolchainProbeFailure[]> {
+async function probeWindowsInstallerToolchain(
+  environment: NodeJS.ProcessEnv,
+  { unsigned = false }: { readonly unsigned?: boolean } = {},
+): Promise<DesktopToolchainProbeFailure[]> {
   const failures: DesktopToolchainProbeFailure[] = []
-  try {
-    await run('pwsh', ['-NoProfile', '-NonInteractive', '-Command',
-      '$ErrorActionPreference="Stop"; if ($PSVersionTable.PSVersion.Major -lt 7) { throw "PowerShell 7 or newer is required" }; Import-Module "$PSHOME/Modules/Microsoft.PowerShell.Security/Microsoft.PowerShell.Security.psd1" -ErrorAction Stop; Get-Command Get-AuthenticodeSignature -ErrorAction Stop | Out-Null'],
-    { env: scrubWindowsSigningEnvironment(environment), windowsHide: true, timeout: 20_000 })
-  }
-  catch (error) {
-    failures.push({ tool: 'pwsh', detail: `PowerShell 7 with Authenticode support must be available on PATH: ${error instanceof Error ? error.message : String(error)}` })
+  // [yunsun] 无签名本地/测试打包不执行 Authenticode 签名校验，允许在仅带 Windows PowerShell 5.1 的机器上运行。
+  if (!unsigned) {
+    try {
+      await run('pwsh', ['-NoProfile', '-NonInteractive', '-Command',
+        '$ErrorActionPreference="Stop"; if ($PSVersionTable.PSVersion.Major -lt 7) { throw "PowerShell 7 or newer is required" }; Import-Module "$PSHOME/Modules/Microsoft.PowerShell.Security/Microsoft.PowerShell.Security.psd1" -ErrorAction Stop; Get-Command Get-AuthenticodeSignature -ErrorAction Stop | Out-Null'],
+      { env: scrubWindowsSigningEnvironment(environment), windowsHide: true, timeout: 20_000 })
+    }
+    catch (error) {
+      failures.push({ tool: 'pwsh', detail: `PowerShell 7 with Authenticode support must be available on PATH: ${error instanceof Error ? error.message : String(error)}` })
+    }
   }
   const programFiles = environment['ProgramFiles(x86)']
   const vswhere = programFiles === undefined
@@ -96,11 +102,12 @@ async function probeWindowsInstallerToolchain(environment: NodeJS.ProcessEnv): P
 export async function probeDesktopToolchain(
   platform: 'darwin' | 'win32' | 'linux',
   environment: NodeJS.ProcessEnv = process.env,
+  options: { readonly unsigned?: boolean } = {},
 ): Promise<readonly DesktopToolchainProbeFailure[]> {
   const failures: DesktopToolchainProbeFailure[] = []
   const tar = await probeTar()
   if (tar !== undefined) failures.push({ tool: 'tar', detail: tar })
-  if (platform === 'win32') failures.push(...await probeWindowsInstallerToolchain(environment))
+  if (platform === 'win32') failures.push(...await probeWindowsInstallerToolchain(environment, options))
   return failures
 }
 
@@ -113,8 +120,9 @@ export async function probeDesktopToolchain(
 export async function requireDesktopToolchain(
   platform: 'darwin' | 'win32' | 'linux',
   environment: NodeJS.ProcessEnv = process.env,
+  options: { readonly unsigned?: boolean } = {},
 ): Promise<void> {
-  const failures = await probeDesktopToolchain(platform, environment)
+  const failures = await probeDesktopToolchain(platform, environment, options)
   if (failures.length === 0) return
   throw new Error(`desktop package: the build host cannot run this packaging sequence:\n${
     failures.map(failure => `  ${failure.tool}: ${failure.detail}`).join('\n')}`)

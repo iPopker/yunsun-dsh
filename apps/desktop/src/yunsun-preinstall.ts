@@ -147,7 +147,8 @@ export function applyYunsunPackagedEnv(env: Env, resources: YunsunPackagedResour
   if (resources.config.marketBaseUrl !== undefined) {
     env.YUNSUN_MARKET_BASE ??= resources.config.marketBaseUrl
   }
-  env.MARKET_AUTO_UPDATE ??= '0'
+  // [yunsun] 随包内置 0.4.3-yunsun.298+ 市场插件已修复就地替换与重启生效，默认开启自动更新（支持环境变量覆盖关闭）。
+  env.MARKET_AUTO_UPDATE ??= '1'
   // 与 dev-dsh.mjs 一致，避免旧市场补丁覆盖随包插件并触发 Host 退出。
   env.MARKET_VISION_HOTFIX ||= '0'
   env.MARKET_WORKBENCH_HOST_HOTFIX ||= '0'

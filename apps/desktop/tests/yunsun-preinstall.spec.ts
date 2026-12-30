@@ -73,7 +73,7 @@ describe('yunsun packaged config', () => {
       DSH_HOME: join(homedir(), YUNSUN_DSH_HOME_DIR_NAME),
       DSH_TELEMETRY_DISABLED: '1',
       DSH_TELEMETRY_MODE: 'DISABLED',
-      MARKET_AUTO_UPDATE: '0',
+      MARKET_AUTO_UPDATE: '1',
       MARKET_VISION_HOTFIX: '0',
       MARKET_WORKBENCH_HOST_HOTFIX: '0',
     })

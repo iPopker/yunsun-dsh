@@ -336,6 +336,8 @@ describe('preload：固定通道', () => {
     vi.stubGlobal('process', { ...process, argv, isMainFrame: true })
     vi.stubGlobal('location', new URL('dsh-app://app/index.html'))
     vi.stubGlobal('navigation', new EventTarget())
+    vi.stubGlobal('document', { readyState: 'loading', documentElement: null })
+    vi.stubGlobal('window', new EventTarget())
     await import('../src/preload-app.ts')
     return electron.contextBridge.exposeInMainWorld.mock.calls.find(([name]) => name === 'dshDesktop')?.[1] as DshDesktopProductApi
   }

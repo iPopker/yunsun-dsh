@@ -66,9 +66,10 @@ describe('build environment', () => {
     expect(existsSync(join(headers, 'def', 'node_api.def'))).toBe(true)
   })
   it.runIf(process.platform === 'win32' && existsSync(vswhere))('sets up the MSVC developer environment for the Windows target', () => {
-    const environment = nativeBuildEnvironment('x64', { ...process.env, VSCMD_ARG_TGT_ARCH: undefined })
+    const environment = nativeBuildEnvironment('x64', { ...process.env, VSCMD_ARG_TGT_ARCH: undefined, DSH_TEST_NON_ASCII: '中文路径测试' })
     expect(environment.VSCMD_ARG_TGT_ARCH).toBe('x64')
     expect(environment.INCLUDE).toBeTruthy()
+    expect(environment.DSH_TEST_NON_ASCII).toBe('中文路径测试')
   }, 120_000)
 })
 

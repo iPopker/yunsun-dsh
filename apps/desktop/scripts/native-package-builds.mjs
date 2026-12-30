@@ -101,7 +101,7 @@ function toolchainEnvironment(arch, environment) {
   if (installation === '') throw new Error(`desktop native build: win32-${arch} needs Visual Studio C++ build tools (${component})`)
   const vcvarsall = join(installation, 'VC', 'Auxiliary', 'Build', 'vcvarsall.bat')
   const target = vcvarsallTarget(process.arch, arch)
-  const result = spawnSync('cmd.exe', ['/d', '/s', '/c', `"call "${vcvarsall}" ${target} && echo ${ENVIRONMENT_MARKER} && set"`], {
+  const result = spawnSync('cmd.exe', ['/d', '/s', '/c', `"chcp 65001 >nul && call "${vcvarsall}" ${target} && echo ${ENVIRONMENT_MARKER} && set"`], {
     encoding: 'utf8', env: environment, windowsHide: true, windowsVerbatimArguments: true, maxBuffer: 16 * 1024 * 1024,
   })
   if (result.error) throw result.error
