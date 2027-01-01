@@ -31,7 +31,7 @@ import {
   yunsunUpdatesFixedChannelArguments,
   yunsunUpdatesChannelsExposed,
 } from '../src/yunsun-updates-argument.ts'
-import { yunsunAppUpdateRuntimeConfig } from '../src/yunsun-updates.ts'
+import { YunsunUpdateOffers, yunsunAppUpdateRuntimeConfig } from '../src/yunsun-updates.ts'
 
 const electron = vi.hoisted(() => ({
   app: { isPackaged: false },
@@ -480,5 +480,18 @@ describe('打包', () => {
     const target = resolveDesktopPackageTarget('win-x64', 'win32', 'x64')
     const args = desktopElectronBuilderArguments(target, false)
     expect(args.slice(args.indexOf('--publish'), args.indexOf('--publish') + 2)).toEqual(['--publish', 'never'])
+  })
+})
+
+describe('YunsunUpdateOffers', () => {
+  it('defers in background or during dialogs, then offers each version once', () => {
+    const offers = new YunsunUpdateOffers()
+    expect(offers.shouldOffer(undefined, true, false)).toBe(false)
+    expect(offers.shouldOffer('3.0.5', false, false)).toBe(false)
+    expect(offers.shouldOffer('3.0.5', true, true)).toBe(false)
+    expect(offers.shouldOffer('3.0.5', true, false)).toBe(true)
+    offers.presented('3.0.5')
+    expect(offers.shouldOffer('3.0.5', true, false)).toBe(false)
+    expect(offers.shouldOffer('3.0.6', true, false)).toBe(true)
   })
 })

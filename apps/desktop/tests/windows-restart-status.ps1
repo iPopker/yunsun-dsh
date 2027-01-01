@@ -1,5 +1,5 @@
 <# The private NSIS owner must finish after its window dies, and reap the window on owner death. #>
-param([Parameter(Mandatory)][string]$OwnerExe)
+param([Parameter(Mandatory)][string]$OwnerExe, [string]$ExpectedProductName = 'DeepSeek Harness')
 $ErrorActionPreference = 'Stop'
 $marker = Join-Path (Split-Path $OwnerExe) 'finish-owner'
 $release = Join-Path (Split-Path $OwnerExe) 'release-directory'
@@ -18,6 +18,8 @@ foreach ($interrupt in 'window', 'owner') {
             if ($owner.HasExited -or $timer.Elapsed.TotalSeconds -gt 12) { throw 'No status window under the private owner' }
             Start-Sleep -Milliseconds 40
         } while ($true)
+        $window.Refresh()
+        if ($window.MainWindowTitle -cne $ExpectedProductName) { throw "Unexpected restart title: $($window.MainWindowTitle)" }
         New-Item -ItemType File -Path $release | Out-Null
         while (-not (Test-Path -LiteralPath $released)) {
             if ($owner.HasExited -or $timer.Elapsed.TotalSeconds -gt 15) { throw 'Owner did not release its working directory' }

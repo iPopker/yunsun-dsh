@@ -129,6 +129,20 @@ describe('installer preparation preserves application dependencies', () => {
     }
   })
 
+  it('passes the branded product name to the native Windows restart banner', async () => {
+    const { createElectronBuilderConfig } = await import('../scripts/electron-builder-config.mjs')
+    execute.mockClear()
+    write.mockClear()
+    const config = createElectronBuilderConfig({
+      DSH_DESKTOP_UNSIGNED: '1', DSH_DESKTOP_TARGET_PLATFORM: 'win32', DSH_DESKTOP_TARGET_ARCH: 'x64',
+      YUNSUN_DESKTOP_PRODUCT_NAME: '云隼智教',
+    }, 'win32', 'x64')
+    await config.beforeBuild()
+    expect(execute).toHaveBeenCalledWith('powershell.exe',
+      expect.arrayContaining(['-ProductName', '云隼智教']), expect.anything())
+    expect(write).toHaveBeenCalledWith(expect.any(String), expect.not.stringContaining('DeepSeek Harness'), 'utf8')
+  })
+
   it('names unsigned Windows artifacts so they cannot pass for release builds', async () => {
     const { createElectronBuilderConfig } = await import('../scripts/electron-builder-config.mjs')
     const config = createElectronBuilderConfig({

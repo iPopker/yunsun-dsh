@@ -20,6 +20,19 @@
   cursor: pointer;
 }
 
+.indicator[data-phase="available"],
+.indicator[data-phase="ready"] {
+  background: var(--dsw-alias-brand-primary-new-colorprimary-new-color);
+  color: var(--dsw-alias-label-primary-foreground);
+  font-weight: 600;
+}
+
+.indicator[data-phase="idle"] {
+  color: inherit;
+  border-color: transparent;
+  background: transparent;
+}
+
 .progress {
   min-inline-size: calc(3ch + 1em);
   font-variant-numeric: tabular-nums;

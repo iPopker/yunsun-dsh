@@ -4,6 +4,7 @@
 #include <windows.h>
 #include <cassert>
 #include <string>
+#define DSH_INSTALLER_PRODUCT L"Test Installer"
 #include "../installer/extract-report.h"
 #include "../installer/directory-report.h"
 

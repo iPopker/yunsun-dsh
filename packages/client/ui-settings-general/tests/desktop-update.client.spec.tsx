@@ -64,15 +64,15 @@ it('keeps the newest event, hides for connection priority, and invokes only the 
   try {
     await f.emit(available)
     await act(async () => { f.status.resolve({ phase: 'idle' }) })
-    fireEvent.click(screen.getByRole('button', { name: '新版本' }))
+    fireEvent.click(screen.getByRole('button', { name: '立即更新' }))
     await act(async () => {})
     expect(f.open).toHaveBeenCalledOnce()
     f.view.rerender(<f.Indicator hidden />)
     expect(screen.queryByRole('button')).toBeNull()
     await f.emit({ phase: 'downloading', version: available.version, percent: 58 })
     f.view.rerender(<f.Indicator />)
-    expect(screen.getByRole('button', { name: '58%' }).getAttribute('aria-disabled')).toBe('false')
-    fireEvent.click(screen.getByRole('button', { name: '58%' }))
+    expect(screen.getByRole('button', { name: '下载 58%' }).getAttribute('aria-disabled')).toBe('false')
+    fireEvent.click(screen.getByRole('button', { name: '下载 58%' }))
     await act(async () => {})
     expect(f.open).toHaveBeenCalledTimes(2)
     await f.emit({ phase: 'error', version: available.version, failure: 'download' })
@@ -103,7 +103,7 @@ it('accepts initial status, coalesces actions, and ignores late events and actio
   const pending = Promise.withResolvers<undefined>()
   try {
     await act(async () => { f.status.resolve(available) })
-    expect(screen.getByRole('button', { name: '新版本' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '立即更新' })).toBeTruthy()
     await f.emit({ phase: 'verifying', version: available.version })
     f.source.open()
     expect(f.open).not.toHaveBeenCalled()
@@ -133,7 +133,7 @@ it('renders the same semantic update in the active Web locale', async () => {
   const f = fixture()
   try {
     await f.emit(available)
-    expect(screen.getByRole('button', { name: '新版本' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '立即更新' })).toBeTruthy()
     f.view.rerender(<f.Indicator dictionary={en} />)
     expect(screen.getByRole('button', { name: 'Update' })).toBeTruthy()
   } finally { f.view.unmount(); f.status.resolve(available) }
@@ -143,11 +143,11 @@ it('shows fallback progress and error details when the shell omits optional fiel
   const f = fixture()
   try {
     await f.emit({ phase: 'downloading' })
-    const progress = screen.getByRole('button', { name: '0%' })
+    const progress = screen.getByRole('button', { name: '下载 0%' })
     fireEvent.focus(progress)
-    expect((await screen.findByRole('tooltip')).textContent).toBe('0%')
+    expect((await screen.findByRole('tooltip')).textContent).toBe('下载 0%')
     await f.emit({ phase: 'downloading', version: '1.0.1' })
-    fireEvent.focus(screen.getByRole('button', { name: '0%' }))
+    fireEvent.focus(screen.getByRole('button', { name: '下载 0%' }))
     expect((await screen.findByRole('tooltip')).textContent).toContain('1.0.1')
     await f.emit({ phase: 'error' })
     fireEvent.focus(screen.getByRole('button', { name: '重试更新' }))
@@ -224,9 +224,9 @@ it('opens download status while the original download action remains pending and
   try {
     await act(async () => { f.status.resolve(available) })
     f.open.mockImplementationOnce(() => download.promise).mockImplementationOnce(() => statusDialog.promise)
-    fireEvent.click(screen.getByRole('button', { name: '新版本' }))
+    fireEvent.click(screen.getByRole('button', { name: '立即更新' }))
     await f.emit({ phase: 'downloading', percent: 12, version: available.version })
-    const progress = screen.getByRole('button', { name: '12%' })
+    const progress = screen.getByRole('button', { name: '下载 12%' })
     fireEvent.click(progress)
     fireEvent.click(progress)
     expect(f.open).toHaveBeenCalledTimes(2)
@@ -239,4 +239,16 @@ it('opens download status while the original download action remains pending and
     download.resolve(undefined)
     statusDialog.resolve(undefined)
   }
+})
+
+it('keeps a check action visible before a new version is found', async () => {
+  const f = fixture()
+  try {
+    await act(async () => { f.status.resolve({ phase: 'idle' }) })
+    fireEvent.click(screen.getByRole('button', { name: '检查更新' }))
+    await act(async () => {})
+    expect(f.open).toHaveBeenCalledOnce()
+    await f.emit(available)
+    expect(screen.getByRole('button', { name: '立即更新' })).toBeTruthy()
+  } finally { f.view.unmount() }
 })

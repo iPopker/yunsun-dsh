@@ -150,7 +150,7 @@ export function createElectronBuilderConfig(
       if (resolvedPlatform !== 'win32') return true
       const installerArgs = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
         fileURLToPath(new URL('./prepare-windows-installer.ps1', import.meta.url)),
-        '-OutputDirectory', join(buildPaths.root, 'installer-ui'),
+        '-OutputDirectory', join(buildPaths.root, 'installer-ui'), '-ProductName', brandedProductName,
         ...(yunsun === undefined ? [] : ['-AssetsDirectory', yunsun.installerAssets])]
       await promisify(execFile)('powershell.exe', installerArgs, {
         env: scrubWindowsSigningEnvironment(env), windowsHide: true,

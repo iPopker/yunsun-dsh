@@ -47,7 +47,7 @@ import type { DesktopMessages } from './locale.ts'
 import { productName, yunsunBrandEnabled } from './yunsun-brand.ts'
 import { openYunsunCreatorWindow } from './yunsun-creator-window.ts'
 // [yunsun] P2：云隼构建关闭整包更新和强制更新策略。
-import { yunsunAppUpdateRuntimeConfig, yunsunCoordinatorEnabled, yunsunMandatoryPolicyInput, yunsunUpdatesDisabled } from './yunsun-updates.ts'
+import { YunsunUpdateOffers, yunsunAppUpdateRuntimeConfig, yunsunCoordinatorEnabled, yunsunMandatoryPolicyInput, yunsunUpdatesDisabled } from './yunsun-updates.ts'
 import { yunsunUpdatesDisabledArguments, yunsunUpdatesFixedChannelArguments } from './yunsun-updates-argument.ts'
 import { createYunsunAppUpdateRuntime } from './yunsun-app-update-runtime.ts'
 import { claimDesktopSingleInstance } from './single-instance.ts'
@@ -739,6 +739,7 @@ async function main(): Promise<void> {
   const publishUpdate = (state: DesktopUpdateState): DesktopUpdateState => {
     updateJournal?.state(state)
     updateState = state
+    if (yunsunAppUpdate !== undefined && state.phase === 'available') queueMicrotask(offerUpdate)
     mandatoryUI?.sync()
     for (const window of BrowserWindow.getAllWindows()) {
       window.webContents.send(DESKTOP_IPC.updatesPresentation, updatePresentation(state))
@@ -1140,7 +1141,7 @@ async function main(): Promise<void> {
   })
   ipcMain.handle(DESKTOP_IPC.updatesOpen, async (event) => {
     assertProductSender(event)
-    await openUpdatePrompt()
+    await openUpdatePrompt(yunsunAppUpdate !== undefined && updates.state.phase === 'idle')
   })
 
   let configurationPrompt: Promise<void> | undefined
@@ -1192,7 +1193,7 @@ async function main(): Promise<void> {
   let promptOperation: Promise<void> | undefined
   let policyAuthenticationQueued = false
   /** Present check results only while their captured channel revision remains current. */
-  const openUpdatePrompt = (manual = false): Promise<void> => {
+  const openUpdatePrompt = (manual = false, offerVersion?: string): Promise<void> => {
     if (channelState?.error !== undefined) {
       return showConfigurationError()
     }
@@ -1228,6 +1229,8 @@ async function main(): Promise<void> {
       let progress: Promise<unknown> | undefined
       try {
         let state = updates.state
+        if (offerVersion !== undefined && (state.phase !== 'available' || state.version !== offerVersion
+          || quitting || !mainWindow?.isFocused() || updateDialog.isOpen)) return
         const revision = updates.revision
         if (manual || state.phase === 'idle' || (state.phase === 'error' && state.failedOperation === 'check')) {
           controller = new AbortController()
@@ -1257,11 +1260,15 @@ async function main(): Promise<void> {
           return
         }
         if (state.phase !== 'available' && !(state.phase === 'error' && state.failedOperation === 'download')) return
-        if (manual) {
+        if (manual || offerVersion !== undefined) {
+          if (yunsunAppUpdate !== undefined && state.version !== undefined) offers.presented(state.version)
           const result = await ordinaryMessageBox({ title: locale.messages.updateCheckTitle,
             message: formatDesktopMessage(locale.messages.updateAvailable, { version: state.version ?? '' }),
             detail: locale.messages.updateDetail,
-            buttons: [locale.messages.updateDownload], cancelId: 1 })
+            buttons: yunsunAppUpdate === undefined
+              ? [locale.messages.updateDownload]
+              : [locale.messages.updateDownload, locale.messages.updateLater],
+            cancelId: 1 })
           if (result.response !== 0) return
         }
         if (!isMandatory() && state.version !== undefined) {
@@ -1331,7 +1338,16 @@ async function main(): Promise<void> {
     return policy
   }
 
+  const offers = new YunsunUpdateOffers()
+  function offerUpdate(): void {
+    if (yunsunAppUpdate === undefined || quitting || updates.state.phase !== 'available') return
+    const busy = promptOperation !== undefined || updateDialog.isOpen || isMandatory() || welcomeWindow !== undefined
+    const version = updates.state.version
+    if (offers.shouldOffer(version, mainWindow?.isFocused() === true, busy)) void openUpdatePrompt(false, version)
+  }
+
   const automaticCheck = (): void => {
+    offerUpdate()
     if (yunsunNoUpdates) return // [yunsun] P2：不查强制策略，也不轮询更新源。
     if (!quitting) void mandatoryPolicy?.check('foreground-or-resume').catch((error: unknown) => { console.error(error) })
     if (!quitting) void updateSchedule.check().catch((error: unknown) => { console.error(error) })

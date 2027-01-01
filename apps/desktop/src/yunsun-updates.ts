@@ -58,3 +58,16 @@ export function yunsunAppUpdateRuntimeConfig(
   if (appUpdate === undefined) return undefined
   return { ...appUpdate, sourceUrl: `${appUpdate.feedUrl}${APP_UPDATE_TARGET}/` }
 }
+
+/** One foreground offer per verified version per launch, including manual checks. */
+export class YunsunUpdateOffers {
+  private readonly shown = new Set<string>()
+
+  /** Mark the version only when a dialog is actually being presented. */
+  presented(version: string): void { this.shown.add(version) }
+
+  /** Background discovery remains pending until the workspace is focused and free. */
+  shouldOffer(version: string | undefined, focused: boolean, busy: boolean): version is string {
+    return focused && !busy && version !== undefined && version.length > 0 && !this.shown.has(version)
+  }
+}
